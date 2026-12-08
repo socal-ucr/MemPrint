@@ -73,6 +73,8 @@ RESIZE = os.path.expanduser("~/memprint-data/2026-10-12-resize")
 RUNS = os.environ.get("RESIZE_RUNS")   # scripts/trim_eval.sh's runs: every build, the trim builds among them
 TRIM_RUNS = os.environ.get("RESIZE_TRIM_RUNS")   # the trim builds alone from another share's runs (default RUNS)
 EST_RUNS = os.environ.get("RESIZE_EST_RUNS")   # trim_eval.sh's runs with MONITOR=1: the data estimate's curves
+PROF_RUNS = os.environ.get("RESIZE_PROF_RUNS")   # tare_runs.sh prof: the libmpr build's MemRSS curve from the
+# monitored profiling run (one run where the lifecycle has two), the truth still the shrunk runs'
 ALIGN_RUNS = os.environ.get("RESIZE_ALIGN_RUNS")   # the same with PERF_INSTR=1: truth and estimate from these runs,
 # the estimate from another run of the same build, aligned by wall time or by instructions (align_workloads)
 BUILDS = ("mprh", "mprt", "mpre", "mpr", "trim", "est")
@@ -81,6 +83,14 @@ LLM = {"llamacpp-135m-n32": ("llamacpp", "135m-n32"), "llamacpp-135m-n128": ("ll
        "llamacpp-360m-n64": ("llamacpp", "360m-n64"), "llama2c-15M": ("llama2c", "15M"),
        "llama2c-42M": ("llama2c", "42M"), "llama2c-110M": ("llama2c", "110M")}
 COSTS = dict(resize_s=10.0, migrate_s_per_gb=0.05)
+MONITOR_RUNS = os.path.expanduser("~/memprint-data/2026-10-27-rsstrim/runs_thread")
+MONITOR_RATIO = {}   # workload -> (libmpr build, glibc build) run time with libmpr's monitor thread / glibc's
+# RESIZE_LIFECYCLE=1 (with --overheads): MemRSS's lifecycle. A MemRSS policy has no curve before a workload's monitored
+# run, so the workload's first job holds the request (the profiling run of the libmpr build, under the profiler; the
+# glibc build's monitored run) and, on the libmpr build, its second job is the monitored run: the shrunk build holding
+# libmpr's request (the runtime's peak, not the curve). RESIZE_LIFECYCLE=monitor also charges the monitored run the
+# monitor thread's slowdown (MONITOR_RATIO) instead of libmpr's runtime ratio alone.
+LIFECYCLE = os.environ.get("RESIZE_LIFECYCLE", "")
 CLUSTER_KW = {}   # cluster settings other than local memory (beta, pool) for the sensitivity runs; set by run()
 
 
@@ -100,6 +110,15 @@ def overhead_tables():
     ratio["miniVite (pass)"] = g["self"] / g["none"]
     nat = pd.read_csv(f"{RESIZE}/runs/nprof_summary.csv").set_index("name")
     native = (nat.prof_s / nat.base_secs).dropna().to_dict()
+    # the monitored run (libmpr's monitor thread on, every 5 ms): rsstrim's thread-mode runs, the libmpr build with
+    # the monitor (selftrim) against glibc (base) of the same session; the glibc build's monitored run: trim / base
+    global MONITOR_RATIO
+    MONITOR_RATIO = {}
+    for path in glob.glob(f"{MONITOR_RUNS}/*/summary.txt"):
+        g = secs(path)
+        name = path.split("/")[-2]
+        name = "miniVite (pass)" if name == "minivite" else name
+        MONITOR_RATIO[name] = (g["selftrim"] / g["base"], g["trim"] / g["base"])
     pin = pd.read_csv(f"{RESIZE}/results/pin_cost.csv").set_index("workload").slowdown.to_dict()
     for d in (native, pin):
         if "miniVite" in d:
@@ -215,10 +234,12 @@ def workloads():
                 out[name].update(est=less(out[name]["glibc"], gaps("trim"), out[name]["trim"]),
                                  mpre=less(out[name]["mpr"], gaps("selftrim"), out[name]["mprt"]))
 
-            def memrss(label):   # MemRSS's data footprint: anon - resident free (data_bytes) + file RSS, less base
+            def memrss(label, at=e):   # MemRSS's data footprint: anon - resident free (data_bytes) + file RSS, less base
                 return [_curve(t.assign(memrss=t.data_bytes + t.file_bytes), "memrss", b)
-                        for t in map(pd.read_csv, sorted(glob.glob(f"{e}/{label}-[0-9].monitor.csv")))]
+                        for t in map(pd.read_csv, sorted(glob.glob(f"{at}/{label}-[0-9].monitor.csv")))]
             out[name].update(memrss=memrss("trim"), mpr_memrss=memrss("selftrim"))
+            if PROF_RUNS:   # libmpr's curve from the profiling run (tare_runs.sh prof), not from the shrunk run
+                out[name]["mpr_memrss"] = memrss("prof", f"{PROF_RUNS}/{'minivite' if name == 'miniVite (pass)' else name}/")
             # the "reclaim" truth: a node that takes the allocator's free bytes back, so a job holds its RSS less
             # them (the monitored run's of the same index, as est without the trimmed run's bound): MemRSS's target
             g, ms = gaps("trim"), gaps("selftrim")
@@ -406,7 +427,8 @@ class Setup:
         ks = ksplus.oracle(self.ks)
         cost = self.overheads != "none"
         prof = self.native if self.overheads == "native" else self.pin
-        profiled = set()
+        profiled, monitored = set(), set()
+        lifecycle = cost and LIFECYCLE and is_memrss(policy)
         for j0 in sorted(jobs, key=lambda j: (j.arrival, j.id)):
             j = copy(j0)
             i = j.info
@@ -419,6 +441,19 @@ class Setup:
                 j.reservation = np.full(K, i["request"])
                 j.base = max(1, int(round(j.base * prof.get(j.shape, 1.0))))
                 j.profiling = True
+                out.append(j)
+                continue
+            if lifecycle and j.shape not in monitored:
+                # MemRSS's monitored run (RESIZE_LIFECYCLE): the libmpr build holding libmpr's request (its
+                # profile's peak), the glibc build the user's request; the curve serves the workload's later jobs
+                monitored.add(j.shape)
+                mon = MONITOR_RATIO.get(j.shape)
+                x = (mon[0] if mpr else mon[1]) if LIFECYCLE == "monitor" and mon else \
+                    (self.ratio.get(j.shape, 1.0) if mpr else 1.0)
+                j.base = max(1, int(round(j.base * x)))
+                j.resident = i[f"{build}_truth"] if build else i["glibc_truth"]
+                j.reservation = np.full(K, i[f"{build}_request"] if build else i["request"])
+                j.monitored = True
                 out.append(j)
                 continue
             if cost and mpr:
@@ -467,12 +502,14 @@ def _one(task):
         cluster = Cluster(local=local, **CLUSTER_KW)
         jobs = _setup.assign(_setup.stream(truth, load, seed, inflate), policy)
         prof = sum(j.cores * j.base for j in jobs if getattr(j, "profiling", False)) / 60
+        mon = sum(j.cores * j.base for j in jobs if getattr(j, "monitored", False)) / 60
         t0 = time.process_time()
         sim = Sim(cluster, jobs)
         d, s = sim.run()
         return dict(truth=truth, load=load, seed=seed, policy=policy, local_gb=local, inflate=inflate,
-                    overheads=_setup.overheads,
-                    profiling_core_h=prof, sim_cpu_s=time.process_time() - t0, **s, **steady(d, sim))
+                    overheads=_setup.overheads, lifecycle=LIFECYCLE,
+                    profiling_core_h=prof, monitored_core_h=mon, sim_cpu_s=time.process_time() - t0, **s,
+                    **steady(d, sim))
     except Exception as e:  # one bad task must not lose the grid
         import traceback
         return dict(truth=truth, load=load, seed=seed, policy=policy, local_gb=local, inflate=inflate, error=repr(e),

@@ -195,7 +195,8 @@ _model = _setup = None
 def _init(n):
     global _model, _setup
     from memprint.sched import resize_cluster
-    _model, _setup = Model(), resize_cluster.Setup(n)
+    # CXL_OVERHEADS=native: each policy's costs (resize_cluster --overheads; RESIZE_LIFECYCLE for MemRSS's lifecycle)
+    _model, _setup = Model(), resize_cluster.Setup(n, os.environ.get("CXL_OVERHEADS", "none"))
 
 
 def simulate(task):
@@ -359,6 +360,10 @@ if __name__ == "__main__":
         table(sys.argv[2] if len(sys.argv) > 2 else f"{D}/grid.csv")
     elif sys.argv[1] == "table_minute":
         table_minute(f"{D}/grid_minute.csv", f"{D}/grid.csv")
+    elif sys.argv[1] == "tare":   # the TARE ladder under the reclaim truth (RESIZE_EST_RUNS) with each workload's
+        # pool cost: shrink (libmpr), curve (MemRSS) and cold placement together in the last row
+        grid(sys.argv[2], policies=("request", "mpr", "memrss-w", "mpr+memrss-w"), truth="reclaim",
+             placements=("cold", "rand"), ds=(56, 107, 300), bws=(0, 64))
     elif sys.argv[1] == "minute":
         grid(sys.argv[2] if len(sys.argv) > 2 else f"{D}/grid_minute.csv", bws=(256, 64, 32, 16), minute=True)
     else:

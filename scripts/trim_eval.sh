@@ -4,7 +4,7 @@
 # held-out reservations, each without and with MPR_TRIM, 3 runs each, into $OUT/<workload>/summary.txt.
 # The reservations are the resize study's (runs/corpus, runs/minivite-v4, runs/ml); libmpr is $LIBMPR (default
 # libmpr-v8.so), and the pass-built miniVite is a copy of build/minivite-v4 whose rpath names build/mv8.
-# BUILDS="trim selftrim" runs only those labels (default: all six).
+# BUILDS="trim selftrim" runs only those labels (default: all six; "prof", the monitored profiling run, on request).
 set -u
 R=$HOME/memprint-data/2026-10-12-resize; C=$HOME/memprint-data/2026-10-11-sched/corpus
 OUT=${OUT:-$HOME/memprint-data/2026-10-27-rsstrim/runs}
@@ -13,13 +13,13 @@ export PATH=/home/nmust004/spack/opt/spack/linux-centos7-haswell/gcc-4.8.5/openm
 EVAL=$HOME/MemPrint/scripts/resize_eval.sh
 name=$1
 O=$OUT/$name; rm -rf "$O"; mkdir -p "$O"
-plain=base glibc=trim mpr=mpr mprt=mprtrim
+plain=base glibc=trim mpr=mpr mprt=mprtrim prof=prof
 case $name in
   minivite)
     S=$R/runs/minivite-v4
     export OMP_NUM_THREADS=4
     spec="/ - Modularity, $R/build/minivite-v8/miniVite -n 32768"
-    plain=linked glibc=linkedtrim mpr=linked mprt=linkedtrim ;;
+    plain=linked glibc=linkedtrim mpr=linked mprt=linkedtrim prof=linkedprof ;;
   llama2c-*)
     S=$R/runs/ml/$name
     spec="/ - . $R/ml/llama2c.sh ${name#llama2c-}" ;;
@@ -50,5 +50,6 @@ for rep in 1 2 3; do
     want selftrim && $EVAL "$O" $mprt "$O/res-self.txt" "$spec" selftrim-$rep
     want heldout && $EVAL "$O" $mpr "$O/res-heldout.txt" "$spec" heldout-$rep
     want heldouttrim && $EVAL "$O" $mprt "$O/res-heldout.txt" "$spec" heldouttrim-$rep
+    want prof && $EVAL "$O" $prof /dev/null "$spec" prof-$rep   # (BUILDS=prof only: the profiling run, monitored)
 done
 echo "$name" >> "$OUT/done.txt"

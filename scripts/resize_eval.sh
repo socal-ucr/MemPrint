@@ -34,6 +34,12 @@ case $config in
   trim) env=(LD_PRELOAD="$LIBMPR" MPR_RESERVATIONS=/dev/null MPR_STACKS=0 MPR_TRIM="${MPR_TRIM:-0.1}" "${mon[@]}") ;;
   mprtrim) env=(LD_PRELOAD="$LIBMPR" MPR_RESERVATIONS="$res" MPR_REPORT="$out/$label.report" MPR_TRIM="${MPR_TRIM:-0.1}" "${mon[@]}") ;;
   linkedtrim) env=(MPR_RESERVATIONS="$res" MPR_REPORT="$out/$label.report" MPR_TRIM="${MPR_TRIM:-0.1}" "${mon[@]}") ;;
+  # prof, linkedprof: libmpr's native-speed profiling run (MPR_PROFILE into <label>.prof/, no reservations) with
+  # the monitor on and trimming off (<label>.monitor.csv): MemRSS's curve from the profiling run itself
+  prof) env=(LD_PRELOAD="$LIBMPR" MPR_RESERVATIONS=/dev/null MPR_STACKS=0 MPR_PROFILE="$out/$label.prof" MPR_TRIM=-1
+             MPR_MONITOR="$out/$label.monitor.csv") ;;
+  linkedprof) env=(MPR_RESERVATIONS=/dev/null MPR_STACKS=0 MPR_PROFILE="$out/$label.prof" MPR_TRIM=-1
+                   MPR_MONITOR="$out/$label.monitor.csv") ;;
   *) echo "unknown config $config" >&2; exit 2 ;;
 esac
 cd "$cwd" || exit 1
@@ -41,7 +47,9 @@ start=$(date +%s.%N)
 # only the program gets libmpr (env inside the sampled command), not the sampler
 # PERF_INSTR=1: the program's user-space instructions every 10 ms (<label>.instr, perf stat -I), perf left out of the RSS
 perf=(); [[ ${PERF_INSTR:-0} == 1 ]] && perf=(--skip perf -- perf stat -I 10 -e instructions:u -x, -o "$out/$label.instr")
-python3 "$HERE/rss_sampler.py" -i 0.02 --commit -o "$out/$label.csv" "${perf[@]}" -- env "${env[@]}" "${args[@]}" \
+# TIMEV=1: /usr/bin/time around the program (<label>.time: "seconds max_rss_kb major_faults minor_faults"), left out of the RSS
+tv=() tskip=(); [[ ${TIMEV:-0} == 1 ]] && tv=(/usr/bin/time -f "%e %M %F %R" -o "$out/$label.time") tskip=(--skip time)
+python3 "$HERE/rss_sampler.py" -i 0.02 --commit -o "$out/$label.csv" "${tskip[@]}" "${perf[@]}" -- "${tv[@]}" env "${env[@]}" "${args[@]}" \
     < "$input" > "$out/$label.out" 2> "$out/$label.err"
 status=$?
 secs=$(echo "$(date +%s.%N) - $start" | bc)
