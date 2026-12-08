@@ -79,6 +79,16 @@ PROF_RUNS = os.environ.get("RESIZE_PROF_RUNS")   # tare_runs.sh prof: the libmpr
 # monitored profiling run (one run where the lifecycle has two), the truth still the shrunk runs'
 ALIGN_RUNS = os.environ.get("RESIZE_ALIGN_RUNS")   # the same with PERF_INSTR=1: truth and estimate from these runs,
 # the estimate from another run of the same build, aligned by wall time or by instructions (align_workloads)
+# The pairing of align mode (to compare with workloads()): RESIZE_ALIGN_TRUTH monitored (default: the job's truth is
+# the monitored run k) or table (the unmonitored runs of RESIZE_ROOT, as workloads()); RESIZE_ALIGN_GAP own (default:
+# run k's free bytes) or est (the estimate's run's); RESIZE_ALIGN_EST next (default: the estimate from run k+1), same,
+# or an offset
+ALIGN_TRUTH = os.environ.get("RESIZE_ALIGN_TRUTH", "monitored")
+ALIGN_GAP = os.environ.get("RESIZE_ALIGN_GAP", "own")
+ALIGN_EST = os.environ.get("RESIZE_ALIGN_EST", "next")
+# RESIZE_EST_OFFSET: a job on run k (and the margin's need) takes MemRSS's estimate from monitored run k + offset
+# (default 0); the two run sets are independent, so every offset is as valid a pairing as another
+EST_OFFSET = int(os.environ.get("RESIZE_EST_OFFSET", "0"))
 BUILDS = ("mprh", "mprt", "mpre", "mpr", "trim", "est")
 SCHED = os.path.expanduser("~/memprint-data/2026-10-13-sched-llm")
 LLM = {"llamacpp-135m-n32": ("llamacpp", "135m-n32"), "llamacpp-135m-n128": ("llamacpp", "135m-n128"),
@@ -308,9 +318,14 @@ def align_workloads():
             runs = [(_curve(t, "rss_bytes", b), _curve(t, "commit_bytes", b)) for t in ts]
             est = [(mm.data_bytes + mm.file_bytes).to_numpy(float) for mm in ms]
             gap = [at_slots(np.maximum(mm.rss_bytes - mm.data_bytes - mm.file_bytes, 0).to_numpy(float), K) for mm in ms]
-            j = [(k + 1) % n for k in range(n)]   # the estimate's run
+            j = [(k + {"same": 0, "next": 1}.get(ALIGN_EST, None if not ALIGN_EST.isdigit() else int(ALIGN_EST))) % n
+                 for k in range(n)]   # the estimate's run (RESIZE_ALIGN_EST: same, next or an offset)
+            if ALIGN_TRUTH == "table":   # the truth from the unmonitored runs (Table III's), as workloads() does
+                runs = m["mpr" if key else "glibc"]
             w["mpr" if key else "glibc"] = runs
-            w[key + "reclaim"] = [(np.maximum(r - g, 0), c) for (r, c), g in zip(runs, gap)]
+            # the free bytes taken back: the truth run's own (monitored truth), or those of the estimate's run
+            gk = (lambda k: gap[k % n]) if ALIGN_GAP == "own" else (lambda k: gap[j[k % n]])
+            w[key + "reclaim"] = [(np.maximum(r - gk(k), 0), c) for k, (r, c) in enumerate(runs)]
             w[key + "memrss"] = [at_slots(np.maximum(est[j[k]] - b, 0), K) for k in range(n)]
             for tol in ITOL:   # memrss_i<tol in % of instructions>
                 w[f"{key}memrss_i{tol:g}"] = [at_slots(np.maximum(_on_instructions(
@@ -356,7 +371,7 @@ class Setup:
                 m = 0.0
                 for k, (rss, com) in enumerate(w[runs]):
                     t = np.maximum(rss, com) if truth == "strict" else rss
-                    e = w[est][k % len(w[est])]
+                    e = w[est][(k + EST_OFFSET) % len(w[est])]
                     e = _shape(e, widened if widened != True else "w")
                     m = max(m, float(np.max((t - e) / max(e.max(), 1e-12))))
                 out[name] = m
@@ -410,7 +425,7 @@ class Setup:
                         truth=truth, **extra)
             for est in [x for x in w if x.endswith("memrss") or "memrss_i" in x]:   # (RESIZE_EST_RUNS, ALIGN_RUNS)
                 if w.get(est):
-                    info[f"{est}_est"] = w[est][k % len(w[est])] * s
+                    info[f"{est}_est"] = w[est][(k + EST_OFFSET) % len(w[est])] * s
             for bld in ("trim", "est"):   # the glibc build with trimming: the user's request all the same (or its own
                 # peak, when its run happens to peak above the glibc run's: run-to-run noise, not the user's choice)
                 if f"{bld}_request" in info:

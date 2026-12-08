@@ -182,3 +182,86 @@ res_cold25 1.017 → 1.023 at the hog latency, +300 ns 1.041 → 1.055; llama.cp
 ## Not rerun
 
 ml-pass / pass_preload and the stacks table (not on the A0 list). The paper itself is not in this repository.
+
+# Follow-ups (2026-12-08, afternoon)
+
+Scripts: `scripts/nprof_time.sh`, `scripts/v9_todo.sh` (thp, cxl, align, asim), `scripts/v9_offsets.sh`;
+`resize_cluster.py` gains `RESIZE_EST_OFFSET` and `RESIZE_ALIGN_{TRUTH,GAP,EST}`; `run_cxl.sh` takes `PLACE_L`.
+
+## Estimate pairing: report the mean over offsets
+
+A job's truth (Table III run k) and MemRSS's estimate (monitored run k) come from independent sets of three runs, so
+the pairing is arbitrary, and TARE moves by up to 1.7 jobs/h with it. `RESIZE_EST_OFFSET=o` takes the estimate from
+monitored run k+o. Load 0.8, reclaim, mean of seeds; `off1/`, `off2/` hold the grids at offsets 1 and 2 (offset 0 is `../`).
+
+| grid | policy | o0 | o1 | o2 | **mean** | kills (mean) |
+|---|---|---|---|---|---|---|
+| none | TARE (mpr+memrss-w) | 25.7 | 27.1 | 25.5 | **26.1** | 212 |
+| native lifecycle | TARE | 25.7 | 27.2 | 25.3 | **26.1** | 206 |
+| none | TARE, one profiling run | 27.2 | 26.8 | 27.2 | **27.1** | 244 |
+| native | TARE, one profiling run | 27.2 | 26.5 | 27.2 | **26.9** | 242 |
+| none | memrss-w | 21.8 | 24.4 | 22.3 | 22.8 | 307 |
+| none | request / mpr / mpr+zacarias-past | | | | 21.5 / 25.0 / 24.2 | 0 |
+
+On the old (Nov 19) runs Table VI's TARE row is 25.8 / 27.5 / 27.0 (mean 26.8). TARE over request: 1.21× (mean).
+**One profiling run vs three stages, averaged:** 27.1 vs 26.1 jobs/h (+1.0), at more kills (244 vs 212); one run
+wins at offsets 0 and 2, loses at 1 (26.8 vs 27.1, 256 vs 161 kills).
+
+## CXL grid with one profiling run (cold placement, 64 GB/s, load 0.8, jobs/h, mean over offsets)
+
+| pool | request | mpr | TARE three-stage | TARE one run |
+|---|---|---|---|---|
+| +56 ns | 26.1 | 29.8 | 31.4 (31.1 / 32.4 / 30.6) | **32.6** (32.8 / 32.2 / 32.8) |
+| +107 ns | 25.3 | 29.0 | 30.6 | **31.7** |
+| +300 ns | 23.1 | 26.3 | 27.7 | **28.6** |
+
+## A1 pairing (why the align grid's wall-time TARE is 28.1 against Table VI's 25.8)
+
+Old align runs, load 0.8, TARE jobs/h: monitored truth, own free bytes, estimate k+1 (as A1) 28.1; free bytes of
+the estimate's run 27.9; estimate k 27.7, k+2 27.3; Table III truth with estimate offset 0 / 1 / 2: 26.1 / 27.6 / 27.3.
+The gap is mostly the arbitrary pairing (Table VI sits at the low offset); monitored truth adds about +0.5.
+The instruction-aligned estimator needs a truth run with instruction counts, so the align grid keeps the monitored
+truth and averages the estimate from runs k+1 and k+2.
+
+## A1 on v9 (align runs again with libmpr-v9 and the v9 reservations; `align/`)
+
+| policy (load 0.8, reclaim) | old e1 | v9 e1 | v9 e2 | **v9 mean** (kills) |
+|---|---|---|---|---|
+| TARE, wall time (mpr+memrss-w) | 28.1 (164) | 27.8 | 28.5 | **28.2** (153) |
+| TARE, instructions ±1% (mpr+memrss-i1-w) | 18.8 (436) | 18.2 | 17.1 | **17.6** (428) |
+| estimator, 2 windows wall / instr | 21.4 / 17.2 | | | 21.7 / 17.6 |
+| memrss-w wall / instr | 24.9 / 24.2 | | | 25.6 / 25.0 |
+
+The conclusion holds: aligning by instructions lowers TARE's throughput by more than a third and nearly triples its kills.
+
+## Profiling runs below 1× (nprof)
+
+A clock mismatch: `runs/nprof` times the glibc runs as resize_eval.sh's wall clock around the Python sampler (about
++0.07 s), the profiling run as `/usr/bin/time` on the program. Timed alike (ns wall clock around the bare command, 5
+interleaved pairs, `nprof_time_summary.csv`): the profiling run is **0.93–1.22× glibc (mean 1.045×, median 1.03×)**;
+atax **1.19×** (0.064 → 0.076 s), NPB MG **1.08×**. Only llama.cpp stays below 1 beyond the spread (135M 0.93×,
+360M 0.94×), as libmpr itself does on llama.cpp (0.88–0.92× in Table III). Highest: lulesh 1.22×, atax 1.19×, 2mm 1.11×.
+
+## Spill costs on v9 builds for all workloads (`cxl_model_v9_all.txt`, `tables/place_cxl.tex`)
+
+run_cxl.sh for all eight programs with libmpr-v9 and the v9 plans (680 runs, exit 0), one `lat.txt`: +54.4 ns idle,
++109.9 ns with the hog (old +56.4 / +106.8). Median |error| at the hog's latency 0.95% (old 1.51%). Cost at +300 ns,
+cold plan (old → v9): darknet 0.041 → 0.034, gap-bfs 0.043 → 0.016, gap-cc 0.030 → 0.030, gap-pr 0.036 → 0.029,
+gap-sssp 0.070 → 0.071, llama.cpp 0.088 → 0.065, Lua 0.259 → 0.180, CPython 0.070 → **0.132** (new plans).
+This file supersedes `cxl_model_v9.txt`; §5.3's caveat can go.
+
+## GAP's "libmpr, no plan" ratio (1.06–1.10×): THP, not libmpr (`thp_times.txt`)
+
+| | plain glibc | libmpr, MPR_NOTHP=1 (as run_lplace.sh) | libmpr, THP left on |
+|---|---|---|---|
+| gap-bfs (s) | 1.322 | 1.438 | 1.316 |
+| gap-pr (s) | 1.950 | 2.064 | 1.984 |
+
+The placement runs turn THP off for libmpr (numa_maps accounting); since the glibc update plain runs gain from THP,
+which they did not on Nov 8 (1.428 vs 1.434 s). Quote place_libmpr's plan columns against "libmpr, no plan", not plain.
+
+## miniVite under-prediction baseline (27.9 vs 36.3 MB): noise
+
+The v8 build with its linked libmpr-v8 and with libmpr-v9 preloaded, alternated, 4 runs each, glibc config: 32.6 MB
+in 7 of 8 runs, one v9 run 38.6 MB. Four threads' malloc arenas make the commit jump between runs (old 25.8–32.1,
+v9 34.2–40.5); a mean of three hides it. Report the median or more runs.

@@ -9,7 +9,7 @@
 # lat.txt records the pointer-chase latency (chase.c) of each node at each hog level before and after the runs.
 #   REPS (default 5), H (default 8), ONLY (regex of programs) -> $D/runs/<prog>/<rep>/<hog>/<pol>.{perf,time}, $D/done.txt
 HERE=$(cd "$(dirname "$0")" && pwd)
-L=$HOME/memprint-data/2026-11-08-lplace
+L=${PLACE_L:-$HOME/memprint-data/2026-11-08-lplace}   # PLACE_L: a root with lplans_{same,xfer}, combo, combo2
 D=${D:-$HOME/memprint-data/2026-11-08-cxl}; REPS=${REPS:-5}; H=${H:-8}; ONLY=${ONLY:-}
 LIB=${LIB:-$L/libmpr-post3.so}
 NUMACTL=$(echo $HOME/spack/opt/spack/linux-broadwell/numactl-2.0.19-*/bin/numactl)

@@ -1,0 +1,86 @@
+runs 680 unparsed 0
+     local   pool      d
+hog                     
+0     87.6  142.0   54.4
+8     88.2  198.1  109.9
+median |error| of the predicted slowdown at the hog's latency, by counter:
+kind
+ld    0.0095
+or    0.0088
+kind         ld     or
+prog                  
+darknet   0.007  0.008
+gap-bfs   0.014  0.010
+gap-cc    0.018  0.014
+gap-pr    0.039  0.051
+gap-sssp  0.027  0.029
+llamacpp  0.025  0.025
+lua       0.074  0.083
+python    0.046  0.047
+         prog           pol  meas0  meash  predh  pred100  pred200  pred300
+8     darknet        cold25  1.000  1.014  1.006    1.005    1.016    1.026
+9     darknet        cold50  1.007  1.018  1.019    1.017    1.039    1.061
+10    darknet        remote  1.021  1.049  1.047    1.042    1.088    1.134
+11    darknet    res_cold25  1.007  1.014  1.013    1.012    1.023    1.034
+12    darknet    res_cold50  1.014  1.028  1.027    1.025    1.048    1.071
+13    darknet     res_hot25  1.011  1.018  1.019    1.017    1.031    1.045
+14    darknet     res_hot50  1.022  1.032  1.035    1.033    1.056    1.080
+15    darknet    res_remote  1.029  1.053  1.055    1.050    1.097    1.144
+23    gap-bfs  lsame_cold25  1.000  0.993  1.003    1.003    1.008    1.014
+24    gap-bfs  lxfer_cold25  1.000  1.000  1.004    1.003    1.009    1.016
+25    gap-bfs  lxfer_cold50  1.007  1.013  1.014    1.013    1.025    1.038
+26    gap-bfs   lxfer_hot25  1.020  1.033  1.040    1.037    1.072    1.108
+27    gap-bfs   lxfer_hot50  1.027  1.047  1.056    1.051    1.103    1.156
+28    gap-bfs  lxfer_rand25  1.014  1.013  1.022    1.021    1.037    1.053
+29    gap-bfs        remote  1.034  1.060  1.068    1.062    1.125    1.187
+37     gap-cc  lsame_cold25  1.007  1.013  1.012    1.011    1.021    1.030
+38     gap-cc  lxfer_cold25  1.007  1.007  1.012    1.011    1.020    1.030
+39     gap-cc  lxfer_cold50  1.020  1.026  1.034    1.031    1.057    1.082
+40     gap-cc   lxfer_hot25  1.020  1.033  1.037    1.034    1.065    1.096
+41     gap-cc   lxfer_hot50  1.033  1.052  1.066    1.060    1.120    1.180
+42     gap-cc  lxfer_rand25  1.013  1.026  1.024    1.022    1.040    1.059
+43     gap-cc        remote  1.039  1.078  1.085    1.076    1.158    1.239
+51     gap-pr  lsame_cold25  1.010  1.009  1.018    1.016    1.031    1.045
+52     gap-pr  lxfer_cold25  1.000  1.009  1.007    1.005    1.017    1.029
+53     gap-pr  lxfer_cold50  1.010  1.019  1.029    1.025    1.060    1.094
+54     gap-pr   lxfer_hot25  1.138  1.250  1.271    1.247    1.487    1.727
+55     gap-pr   lxfer_hot50  1.148  1.274  1.299    1.272    1.543    1.815
+56     gap-pr  lxfer_rand25  1.043  1.071  1.084    1.077    1.151    1.226
+57     gap-pr        remote  1.162  1.283  1.334    1.303    1.612    1.921
+65   gap-sssp  lsame_cold25  1.005  1.011  1.020    1.018    1.045    1.071
+66   gap-sssp  lxfer_cold25  1.005  1.016  1.020    1.018    1.045    1.071
+67   gap-sssp  lxfer_cold50  1.027  1.048  1.062    1.055    1.118    1.180
+68   gap-sssp   lxfer_hot25  1.048  1.086  1.091    1.083    1.159    1.235
+69   gap-sssp   lxfer_hot50  1.070  1.123  1.132    1.121    1.233    1.344
+70   gap-sssp  lxfer_rand25  1.027  1.043  1.054    1.049    1.098    1.147
+71   gap-sssp        remote  1.091  1.160  1.189    1.172    1.347    1.523
+80   llamacpp        cold25  0.817  0.817  0.829    0.827    0.849    0.870
+81   llamacpp        cold50  0.817  0.817  0.831    0.828    0.853    0.877
+82   llamacpp        remote  1.070  1.141  1.116    1.108    1.190    1.272
+83   llamacpp    res_cold25  1.000  1.017  1.015    1.012    1.038    1.065
+84   llamacpp    res_cold50  1.000  1.017  1.016    1.013    1.043    1.072
+85   llamacpp     res_hot25  1.000  1.000  1.019    1.016    1.050    1.084
+86   llamacpp     res_hot50  1.000  1.000  1.021    1.017    1.055    1.093
+87   llamacpp    res_remote  1.017  1.052  1.072    1.062    1.162    1.261
+95        lua  lsame_cold25  1.053  1.083  1.081    1.076    1.126    1.176
+96        lua  lxfer_cold25  1.049  1.083  1.079    1.074    1.127    1.180
+97        lua  lxfer_cold50  1.068  1.102  1.111    1.104    1.181    1.258
+98        lua   lxfer_hot25  1.072  1.098  1.109    1.103    1.170    1.237
+99        lua   lxfer_hot50  1.061  1.106  1.103    1.096    1.172    1.249
+100       lua  lxfer_rand25  1.049  1.068  1.074    1.069    1.113    1.157
+101       lua        remote  1.160  1.268  1.351    1.317    1.662    2.006
+109    python  lsame_cold25  1.017  1.039  1.031    1.028    1.053    1.078
+110    python  lxfer_cold25  1.028  1.042  1.052    1.048    1.090    1.132
+111    python  lxfer_cold50  1.037  1.054  1.076    1.069    1.140    1.212
+112    python   lxfer_hot25  1.048  1.065  1.084    1.078    1.143    1.208
+113    python   lxfer_hot50  1.062  1.087  1.113    1.104    1.195    1.286
+114    python  lxfer_rand25  1.068  1.085  1.094    1.089    1.135    1.181
+115    python        remote  1.054  1.090  1.137    1.122    1.273    1.423
+darknet cost +300: cold 0.034 hot 0.045 all 0.144 | cold share of all +56 0.25 +300 0.24
+gap-bfs cost +300: cold 0.016 hot 0.108 all 0.187 | cold share of all +56 0.0 +300 0.08
+gap-cc cost +300: cold 0.03 hot 0.096 all 0.239 | cold share of all +56 0.17 +300 0.13
+gap-pr cost +300: cold 0.029 hot 0.727 all 0.921 | cold share of all +56 0.0 +300 0.03
+gap-sssp cost +300: cold 0.071 hot 0.235 all 0.523 | cold share of all +56 0.06 +300 0.14
+llamacpp cost +300: cold 0.065 hot 0.084 all 0.261 | cold share of all +56 0.0 +300 0.25
+lua cost +300: cold 0.18 hot 0.237 all 1.006 | cold share of all +56 0.31 +300 0.18
+python cost +300: cold 0.132 hot 0.208 all 0.423 | cold share of all +56 0.53 +300 0.31
