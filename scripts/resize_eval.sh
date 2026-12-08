@@ -42,6 +42,8 @@ case $config in
                    MPR_MONITOR="$out/$label.monitor.csv") ;;
   *) echo "unknown config $config" >&2; exit 2 ;;
 esac
+# LINKED_PRELOAD=1: a pass build's linked libmpr replaced by $LIBMPR (same SONAME libmpr.so), preloaded
+[[ ${LINKED_PRELOAD:-0} == 1 && $config == linked* ]] && env=(LD_PRELOAD="$LIBMPR" "${env[@]}")
 cd "$cwd" || exit 1
 start=$(date +%s.%N)
 # only the program gets libmpr (env inside the sampled command), not the sampler

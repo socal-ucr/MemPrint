@@ -15,7 +15,8 @@ D=${D:-$HOME/memprint-data/2026-12-07-tare}
 PY=${PY:-$HOME/environments/memfp/bin/python}
 mkdir -p "$D"
 cd "$HOME/MemPrint/analysis"
-export RESIZE_EST_RUNS=$HOME/memprint-data/2026-11-19-memrss-cluster/runs
+export RESIZE_EST_RUNS=${RESIZE_EST_RUNS:-$HOME/memprint-data/2026-11-19-memrss-cluster/runs}   # (and RESIZE_ROOT,
+# RESIZE_MONITOR_RUNS, CXLSIM from the caller: scripts/v9_rerun.sh)
 LADDER="exact request mpr-exact mpr memrss-w mpr+memrss-w memrss mpr+memrss memrss-peak mpr+memrss-peak"
 DYN="zacarias zacarias-past mpr+zacarias mpr+zacarias-past"
 MEMRSS="memrss-w mpr+memrss-w memrss mpr+memrss memrss-peak mpr+memrss-peak"

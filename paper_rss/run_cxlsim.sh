@@ -12,6 +12,10 @@
 #            local (all on node 0), remote (--membind=1), and the plans cold/hot 25, 50 and rand 25
 #          -> $D/runs/<name>/<rep>/<hog>/<pol>.{perf,time,hash}, $D/done.txt
 #   STEPS (default "wrap prof plans bw runs"), REPS (default 3), H (default 8), ONLY (regex of names)
+#   RES=1: every run of the runs step with the workload's own reservations (the libmpr build, as the cluster runs it:
+#          $RES_ROOT/runs/corpus/<name>/res-self.txt, runs/ml/<name>/res-self.txt; miniVite: the plain build's corpus
+#          profile), so that the pool cost is measured on the libmpr build; the plans still come from the glibc
+#          build's profile (prof step), which names the same call sites
 HERE=$(cd "$(dirname "$0")" && pwd)
 R=$HOME/memprint-data/2026-10-12-resize; C=$HOME/memprint-data/2026-10-11-sched/corpus
 D=${D:-$HOME/memprint-data/2026-11-08-cxlsim}; REPS=${REPS:-3}; H=${H:-8}; ONLY=${ONLY:-}
@@ -94,9 +98,16 @@ if [[ $STEPS == *" runs "* ]]; then
                     node=0; plan=
                     case $pol in remote) node=1 ;; local) ;; *) plan=$D/lplans/$n/$pol.txt ;; esac
                     [[ -n $plan && ! -f $plan ]] && { echo "$n $pol: no plan" >> $D/done.txt; continue; }
+                    res=
+                    if [[ ${RES:-0} == 1 ]]; then
+                        res=${RES_ROOT:-$R}/runs/corpus/$n/res-self.txt
+                        [[ $n == llama* ]] && res=${RES_ROOT:-$R}/runs/ml/$n/res-self.txt
+                        [[ -f $res ]] || { echo "$n: no reservations $res" >> $D/done.txt; continue; }
+                    fi
+                    min=262144; [[ -n $res ]] && min=65536   # with reservations: libmpr's default, as the libmpr build
                     /usr/bin/time -o $o/$pol.time -f "%e %M" perf stat -x, -o $o/$pol.perf -e $EV \
-                        $NUMACTL --cpunodebind=0 --membind=$node env WRAP_PRELOAD=$LIB MPR_MIN=262144 MPR_NOTHP=1 \
-                        ${plan:+MPR_PLACE=$plan} $w 2> $o/$pol.err | grep -viE "time|sec|elapsed|ms|t/s|rate|speed" \
+                        $NUMACTL --cpunodebind=0 --membind=$node env WRAP_PRELOAD=$LIB MPR_MIN=$min MPR_PLACE_MIN=262144 MPR_NOTHP=1 \
+                        ${plan:+MPR_PLACE=$plan} ${res:+MPR_RESERVATIONS=$res} $w 2> $o/$pol.err | grep -viE "time|sec|elapsed|ms|t/s|rate|speed" \
                         | md5sum | cut -c1-12 > $o/$pol.hash
                     echo "$n $rep $hog $pol ${PIPESTATUS[0]} $(tail -1 $o/$pol.time) $(cat $o/$pol.hash)" >> $D/done.txt
                 done

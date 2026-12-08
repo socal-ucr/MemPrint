@@ -1,0 +1,32 @@
+wrote improvements
+wrote headline
+wrote sites
+wrote llamacpp_buffers
+wrote llamacpp_timeline
+wrote minivite
+wrote corpus
+corpus totals {'touched': 2138.9, 'base_rss': 2292.2, 'base_commit': 2503.8, 'self_rss': 2291.9, 'self_commit': 2201.1, 'heldout_rss': 2292.0, 'heldout_commit': 2456.9}
+wrote margins
+wrote inputs
+inputs: 21 inputs, outputs identical: True, time model 0.82-1.07, param 0.84-1.05
+model   ctx  clients  base_rss  mpr_rss  base_commit  mpr_commit  time_x    ok  same  requests  profile_s
+ 135M  8192        4    400.16   365.95       421.47      246.20    0.99  True  True        32       9.25
+ 135M  8192        8    410.46   389.47       430.14      253.02    1.04  True  True        64       8.99
+ 135M  8192       16    405.72   403.46       424.44      243.88    1.02 False  True        15       8.79
+ 135M 16384        4    583.21   499.73       600.40      417.10    1.01  True  True        32       9.22
+ 135M 16384        8    625.18   574.86       644.00      425.95    1.04  True  True        64       9.07
+ 135M 16384       16    605.48   584.18       627.35      431.96    1.00  True  True       128       9.14
+ 360M  8192        4    810.61   749.09       590.34      417.32    0.99  True  True        32      17.16
+ 360M  8192        8    823.94   791.29       601.48      426.49    1.02  True  True        64      16.87
+ 360M  8192       16    810.19   797.28       588.06      411.21    0.99 False  True        39      16.84
+ 360M 16384        4   1125.86  1000.94       906.90      732.29    1.07  True  True        32      17.02
+ 360M 16384        8   1204.55  1128.72       982.61      808.37    1.03  True  True        64      17.22
+ 360M 16384       16   1167.85  1136.44       945.56      769.29    1.01  True  True       128      17.02
+darknet AlexNet            glibc   287.4   534.7  own   287.8   285.2  held   287.8   519.7  time 0.98 same True
+miniVite 32768 (pass)      glibc    30.3    46.2  own    27.2    18.3  held    29.1    24.0  time 1.04 same True
+llama.cpp 135M, 32 tok     glibc   363.4   404.5  own   176.0    23.4  held   176.0    27.8  time 0.92 same True
+llama.cpp 135M, 128 tok    glibc   363.4   404.5  own   178.4    25.6  held   178.3    25.6  time 0.95 same True
+llama.cpp 360M, 64 tok     glibc   751.8   560.5  own   419.9    25.4  held   421.3    28.1  time 0.88 same True
+llama2.c 15M               glibc    66.9     6.2  own    67.4     4.9  held    67.4     3.9  time 1.02 same True
+llama2.c 42M               glibc   177.2    36.2  own   175.7     7.4  held   175.8    22.1  time 1.01 same True
+llama2.c 110M              glibc   454.9    78.2  own   452.5    12.7  held   454.2    46.4  time 0.99 same True

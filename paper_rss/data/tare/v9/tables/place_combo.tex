@@ -1,0 +1,23 @@
+\begin{tabular}{llrrrr}
+\toprule
+Program & Configuration & Commit & Node 0 & Node 1 & Time \\
+\midrule
+darknet & libmpr alone & 511 & 271 & 0 & 1.000 \\
+ & reservations & 272 & 271 & 0 & 0.998 \\
+ & cold 25 & 511 & 201 & 70 & 1.004 \\
+ & reservations + cold 25 & 272 & 201 & 70 & 1.010 \\
+ & reservations + cold 50 & 272 & 147 & 124 & 1.008 \\
+ & reservations + hot 50 & 271 & 125 & 146 & 1.012 \\
+ & remote & 511 & 0 & 271 & 1.019 \\
+ & reservations + remote & 272 & 0 & 271 & 1.020 \\
+\addlinespace
+llama.cpp & libmpr alone & 354 & 202 & 0 & 1.000 \\
+ & reservations & 22 & 22 & 0 & 0.806 \\
+ & cold 25 & 355 & 14 & 8 & 0.811 \\
+ & reservations + cold 25 & 24 & 14 & 8 & 0.808 \\
+ & reservations + cold 50 & 24 & 14 & 8 & 0.809 \\
+ & reservations + hot 50 & 23 & 19 & 3 & 0.807 \\
+ & remote & 354 & 0 & 201 & 1.062 \\
+ & reservations + remote & 22 & 0 & 22 & 0.833 \\
+\bottomrule
+\end{tabular}

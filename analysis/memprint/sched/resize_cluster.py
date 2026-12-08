@@ -69,7 +69,9 @@ from .model import K, Cluster, Job, at_slots
 from .run import steady
 from .sim import Sim
 
-RESIZE = os.path.expanduser("~/memprint-data/2026-10-12-resize")
+RESIZE = os.path.expanduser(os.environ.get("RESIZE_ROOT", "~/memprint-data/2026-10-12-resize"))   # the resize
+# study's runs (runs/corpus, runs/ml, runs/minivite-v4, runs/nprof_summary.csv, results/pin_cost.csv): RESIZE_ROOT
+# for another root of the same layout (2026-12-08-v9: every libmpr run with libmpr-v9 and thread stacks on)
 RUNS = os.environ.get("RESIZE_RUNS")   # scripts/trim_eval.sh's runs: every build, the trim builds among them
 TRIM_RUNS = os.environ.get("RESIZE_TRIM_RUNS")   # the trim builds alone from another share's runs (default RUNS)
 EST_RUNS = os.environ.get("RESIZE_EST_RUNS")   # trim_eval.sh's runs with MONITOR=1: the data estimate's curves
@@ -83,7 +85,7 @@ LLM = {"llamacpp-135m-n32": ("llamacpp", "135m-n32"), "llamacpp-135m-n128": ("ll
        "llamacpp-360m-n64": ("llamacpp", "360m-n64"), "llama2c-15M": ("llama2c", "15M"),
        "llama2c-42M": ("llama2c", "42M"), "llama2c-110M": ("llama2c", "110M")}
 COSTS = dict(resize_s=10.0, migrate_s_per_gb=0.05)
-MONITOR_RUNS = os.path.expanduser("~/memprint-data/2026-10-27-rsstrim/runs_thread")
+MONITOR_RUNS = os.path.expanduser(os.environ.get("RESIZE_MONITOR_RUNS", "~/memprint-data/2026-10-27-rsstrim/runs_thread"))
 MONITOR_RATIO = {}   # workload -> (libmpr build, glibc build) run time with libmpr's monitor thread / glibc's
 # RESIZE_LIFECYCLE=1 (with --overheads): MemRSS's lifecycle. A MemRSS policy has no curve before a workload's monitored
 # run, so the workload's first job holds the request (the profiling run of the libmpr build, under the profiler; the

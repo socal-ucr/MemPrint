@@ -5,8 +5,8 @@
 import os, pandas as pd, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 R = os.path.expanduser("~/memprint-data/2026-11-07-refs")
-L = os.path.expanduser("~/memprint-data/2026-11-08-lplace")
-T = f"{HERE}/tables"
+L = os.path.expanduser(os.environ.get("PLACE_L", "~/memprint-data/2026-11-08-lplace"))   # PLACE_L, PLACE_T: other roots
+T = os.environ.get("PLACE_T", f"{HERE}/tables")
 NAMES = {"gap-bfs": "GAP bfs", "gap-cc": "GAP cc", "gap-pr": "GAP pr", "gap-sssp": "GAP sssp", "python": "CPython",
          "lua": "Lua", "perl": "Perl", "cc1": r"\texttt{cc1}", "miniVite": "miniVite", "quicksilver": "Quicksilver",
          "sqlite": "SQLite", "darknet": "darknet", "llamacpp": "llama.cpp"}
