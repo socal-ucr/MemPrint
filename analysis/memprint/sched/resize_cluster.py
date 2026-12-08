@@ -120,8 +120,14 @@ def overhead_tables():
         ratio[path.split("/")[-2]] = g["self"] / g["base"]
     g = secs(f"{RESIZE}/runs/minivite-v4/summary.txt")
     ratio["miniVite (pass)"] = g["self"] / g["none"]
-    nat = pd.read_csv(f"{RESIZE}/runs/nprof_summary.csv").set_index("name")
-    native = (nat.prof_s / nat.base_secs).dropna().to_dict()
+    # the profiling run against glibc on the same clock (scripts/nprof_time.sh) when the root has it; nprof_summary's
+    # base_secs is the wall clock around the RSS sampler (about +0.07 s), its prof_s the program alone
+    like = f"{RESIZE}/runs/nprof_time_summary.csv"
+    if os.path.exists(like):
+        native = pd.read_csv(like).set_index("name").x.dropna().to_dict()
+    else:
+        nat = pd.read_csv(f"{RESIZE}/runs/nprof_summary.csv").set_index("name")
+        native = (nat.prof_s / nat.base_secs).dropna().to_dict()
     # the monitored run (libmpr's monitor thread on, every 5 ms): rsstrim's thread-mode runs, the libmpr build with
     # the monitor (selftrim) against glibc (base) of the same session; the glibc build's monitored run: trim / base
     global MONITOR_RATIO

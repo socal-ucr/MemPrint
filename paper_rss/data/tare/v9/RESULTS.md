@@ -265,3 +265,20 @@ which they did not on Nov 8 (1.428 vs 1.434 s). Quote place_libmpr's plan column
 The v8 build with its linked libmpr-v8 and with libmpr-v9 preloaded, alternated, 4 runs each, glibc config: 32.6 MB
 in 7 of 8 runs, one v9 run 38.6 MB. Four threads' malloc arenas make the commit jump between runs (old 25.8–32.1,
 v9 34.2–40.5); a mean of three hides it. Report the median or more runs.
+
+## Costed mode with the like-for-like profiling slowdowns (`lfl/off{0,1,2}`)
+
+`resize_cluster.overhead_tables()` now takes the profiling run's slowdown from `runs/nprof_time_summary.csv` (same
+clock) when the root has it, instead of nprof_summary's `prof_s / base_secs` (0.56–1.07 there, 0.93–1.22 here). The
+libmpr runtime and monitor ratios already compare runs on one clock and are unchanged. Load 0.8, mean of offsets 0–2:
+
+| grid | policy | jobs/h old clock → like-for-like | response (min) | kills | profiling core-h | monitored core-h |
+|---|---|---|---|---|---|---|
+| native (lifecycle + monitor) | TARE | 26.1 → **26.0** | 1,069 → 1,074 | 206 → 207 | 192.1 → **213.0** | 168.0 |
+| native | mpr | 24.9 → 24.9 | 1,344 → 1,346 | 0 | 192.1 → 213.0 | 0 |
+| native | mpr+zacarias-past | 23.4 → 23.4 | 899 → 949 | 0 | 192.1 → 213.0 | 0 |
+| native_lc (libmpr ratio only) | TARE | 26.1 → 25.9 | 1,072 → 1,077 | 206 | 192.1 → 213.0 | 160.3 |
+| native_nolc | TARE | 26.0 → 26.0 | 1,073 → 1,069 | 208 | 192.1 → 213.0 | 0 |
+| prof_native (one profiling run) | TARE | 26.9 → **27.0** | 994 → 989 | 242 | 192.1 → 213.0 | 0 |
+
+Profiling costs 11% more core-hours; throughput moves by at most 0.2 jobs/h. The profiling run is one job per workload.
