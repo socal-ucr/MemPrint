@@ -87,6 +87,9 @@ def model():
             comp.append(dict(prog=prog, rep=rep, **{k: 100 * R(v).sum() / t.sum() for k, v in (
                 ("data", r.anon_bytes - r.free_bytes + base), ("free", r.free_bytes),
                 ("file_rss", r.rss_bytes - r.anon_bytes), ("file_pss", r.pss_bytes - r.anon_bytes))}))
+    # every run's errors (Table II reports their median per program): data/model_runs.csv, for the error CDFs
+    pd.DataFrame(rows).assign(group=lambda x: np.where(x.prog.isin(HEAVY), "heavy", "other")).to_csv(
+        f"{HERE}/data/model_runs.csv", index=False)
     d = pd.DataFrame(rows).groupby(["prog", "input", "model"])[["signed", "abs", "peak"]].median().reset_index()
     comp = pd.DataFrame(comp).groupby("prog").median().drop(columns="rep")
     # cost: the model's run over the plain RSS run (both here); MemPrint's W5 + nativerefs over the earlier RSS run

@@ -253,6 +253,7 @@ class Sim:
         c, jobs = self.c, self.jobs
         queue, ends, ticks, done, rejected = [], [], [], {}, []
         seq = itertools.count()   # tie-break: a restarted job's dead end event can share its new one's time
+        self.kills_by = {}   # OOM kills per workload (job.shape)
         stats = dict(kills=0, restarts=0, wasted_core_min=0.0, reserved=0.0, resident=0.0, remote=0.0, resizes=0,
                      migrations=0, overhead_core_min=0.0, fallbacks=0, overrun_min=0, overcommit_core_min=0.0)
         nxt = 0
@@ -426,6 +427,7 @@ class Sim:
                     p["dead"] = True   # its pending resizes (a dynamic job) must not run for the requeued job
                     self._commit(job, p, -1, frm=p["kill"])
                     stats["kills"] += 1
+                    self.kills_by[job.shape] = self.kills_by.get(job.shape, 0) + 1
                     stats["wasted_core_min"] += job.cores * len(p["parts"]) * p["kill"]
                     new = job.retry(job, p["kill"] / p["T"]) if job.retry else None
                     if new is None:

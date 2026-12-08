@@ -37,7 +37,7 @@ for w in st.names:
     # the headroom the profiling curve needs over the shrunk build's reclaim truth (as Setup.need, -w shape)
     m = 0.0
     for k, (rss, com) in enumerate(st.wl[w]["mpr_reclaim"]):
-        e = rc._shape(p_runs[k % len(p_runs)], "w")
+        e = rc._shape(p_runs[(k + rc.EST_OFFSET) % len(p_runs)], "w")   # (RESIZE_EST_OFFSET, as Setup.need)
         m = max(m, float(np.max((rss - e) / max(e.max(), 1e-12))))
     rows.append(dict(workload=w, prof_runs=len(p_runs), self_peak_mb=sp / 1e6, prof_peak_mb=pp / 1e6,
                      peak_ratio=pp / max(sp, 1e-12), prof_above=over, prof_below=under,

@@ -56,6 +56,7 @@ retries and dynamic provisioning's restarts are counted as lost work either way.
 
 import argparse
 import glob
+import json
 import os
 from copy import copy
 from itertools import product
@@ -89,6 +90,7 @@ ALIGN_EST = os.environ.get("RESIZE_ALIGN_EST", "next")
 # RESIZE_EST_OFFSET: a job on run k (and the margin's need) takes MemRSS's estimate from monitored run k + offset
 # (default 0); the two run sets are independent, so every offset is as valid a pairing as another
 EST_OFFSET = int(os.environ.get("RESIZE_EST_OFFSET", "0"))
+MARGIN_Q = float(os.environ.get("RESIZE_MARGIN_Q", "0.9"))   # the margin's quantile of the other workloads' needs
 BUILDS = ("mprh", "mprt", "mpre", "mpr", "trim", "est")
 SCHED = os.path.expanduser("~/memprint-data/2026-10-13-sched-llm")
 LLM = {"llamacpp-135m-n32": ("llamacpp", "135m-n32"), "llamacpp-135m-n128": ("llamacpp", "135m-n128"),
@@ -384,8 +386,10 @@ class Setup:
             self._need[key] = out
         return self._need[key]
 
-    def margin(self, truth, build, name, q=0.9, widened=None, aligned=""):
-        """The q-quantile of the other workloads' needed headroom (leave one workload out)."""
+    def margin(self, truth, build, name, q=None, widened=None, aligned=""):
+        """The q-quantile of the other workloads' needed headroom (leave one workload out; q: RESIZE_MARGIN_Q,
+        default 0.9)."""
+        q = MARGIN_Q if q is None else q
         need = self.need(truth, build, widened, aligned)
         return float(np.quantile([m for p, m in need.items() if p != name], q))
 
@@ -531,7 +535,9 @@ def _one(task):
         d, s = sim.run()
         return dict(truth=truth, load=load, seed=seed, policy=policy, local_gb=local, inflate=inflate,
                     overheads=_setup.overheads, lifecycle=LIFECYCLE,
-                    profiling_core_h=prof, monitored_core_h=mon, sim_cpu_s=time.process_time() - t0, **s,
+                    profiling_core_h=prof, monitored_core_h=mon, margin_q=MARGIN_Q, est_offset=EST_OFFSET,
+                    sim_cpu_s=time.process_time() - t0,
+                    kills_by=json.dumps(sim.kills_by, sort_keys=True), **s,
                     **steady(d, sim))
     except Exception as e:  # one bad task must not lose the grid
         import traceback

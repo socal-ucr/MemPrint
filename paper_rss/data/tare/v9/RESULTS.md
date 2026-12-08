@@ -302,3 +302,71 @@ The to-do's figures (median 0.97×, atax 0.63×, llama.cpp 0.77–0.85×) are np
   Below 1× only on llama.cpp (0.88–0.92×, zero-skip); without llama.cpp, 0.98–1.03× (corpus own) and 0.99–1.04×
   (held-out). "No measurable overhead" fits; explain only llama.cpp.
 - **Estimator 0.99×:** not checked here (not from these runs).
+
+# E. SIGMETRICS server runs (2026-12-08, evening)
+
+Code: `sim.py` counts OOM kills per workload (`Sim.kills_by`); `resize_cluster.py` writes `kills_by` (JSON),
+`margin_q` and `est_offset` per row and takes the margin's quantile from `RESIZE_MARGIN_Q` (default 0.9);
+`tare_prof.py` follows `RESIZE_EST_OFFSET`; `compute.py` writes every run's errors to `paper_rss/data/model_runs.csv`.
+All cluster runs: v9 root, reclaim truth, native costs with the like-for-like profiling slowdowns, TARE with one
+profiling run (`RESIZE_PROF_RUNS`), seeds 0–2, offsets 0–2.
+
+## Per-workload kills for TARE (`sigm/kills_by_workload.csv`, load 0.8, q = 0.9; kills per simulation)
+
+| offset | darknet | miniVite (pass) | SQLite | atax | total |
+|---|---|---|---|---|---|
+| 0 | 101.7 | 101.3 | 41.3 | 0 | 244.3 |
+| 1 | 101.7 | 101.3 | 18.0 | 33.3 | 254.3 |
+| 2 | 101.7 | 101.3 | 23.7 | 0 | 226.7 |
+| **mean** | **101.7 (42%)** | **101.3 (42%)** | **27.7 (11%)** | **11.1 (5%)** | **241.8** |
+
+**SQLite is killed at every offset**: §5.4 (both versions) should name darknet, miniVite and SQLite, and atax at one
+of three pairings. No other workload is killed at q = 0.9.
+
+## Cluster-level margin sweep (`sigm/margin_sweep.csv`; 9 simulations per q; mean [min–max])
+
+| q | jobs/h | response (min) | p95 (min) | kills | wasted core-h | killed workloads |
+|---|---|---|---|---|---|---|
+| 0.80 | 25.0 [23.8–26.0] | 1,090 | 2,280 | 418.9 [353–466] | 889 | darknet, miniVite, minife, NPB CG, SQLite, atax, gap-cc, gap-sssp |
+| **0.90** | **27.0** [25.8–27.8] | **989** | 2,119 | 241.8 [202–277] | 572 | darknet, miniVite, SQLite, atax |
+| 0.95 | 24.9 [24.2–25.4] | 1,217 | 2,557 | 202.3 [180–221] | 331 | darknet, miniVite |
+| 1.00 | 22.5 [21.6–23.1] | 1,560 | 3,294 | 45.6 [6–89] | 139 | darknet |
+
+Throughput peaks at q = 0.9: a lower q kills more (minife, NPB CG join), a higher one reserves more for every job.
+At q = 1.0 only darknet is killed (its need, 0.15–0.17 of peak, exceeds every other workload's).
+q = 0.9 reproduces `lfl/off*/grid_prof_native.csv` (27.02 jobs/h, 241.8 kills).
+
+## Coverage at every offset (`sigm/prof_compare_o{0,1,2}.csv`, `sigm/coverage_by_offset.csv`)
+
+`tare_prof.py` again with `RESIZE_EST_OFFSET` 0, 1, 2 (offset 0 reproduces `prof_compare.csv`). The margin the
+cluster applies to the one-run policy is the leave-one-out q90 of the **profiling-curve** needs (0.021–0.030 of peak);
+`prof_compare.csv`'s `covered` column compares against the selftrim needs' q90 (0.033–0.062), which is why it called
+SQLite covered.
+
+| offset | q90 need, selftrim / prof | covered (prof margin) | uncovered |
+|---|---|---|---|
+| 0 | 0.045 / 0.027 | 26 / 29 | darknet 0.150, miniVite 0.103, SQLite 0.043 (margin 0.021) |
+| 1 | 0.044 / 0.039 | 25 / 29 | darknet 0.165, miniVite 0.108, SQLite 0.042, atax 0.039 (margin 0.025–0.026) |
+| 2 | 0.059 / 0.033 | 26 / 29 | darknet 0.159, miniVite 0.123, SQLite 0.040 (margin 0.030) |
+
+77 of 87 (88.5%). The uncovered workloads are exactly the killed ones above, offset by offset.
+
+## Estimator error distributions (`paper_rss/data/model_runs.csv`)
+
+One row per program, input, run and model (RSS, f̂₁ data, f̂₂ charged: 23 programs × 3 runs; MemPrint W5: one curve
+per program, 22 programs), with the signed, absolute and peak errors (% of the truth's area / peak) and the group
+(heavy/other). The per-program medians reproduce `data/model.csv` exactly. Absolute error, median / p90 / max:
+RSS 6.5 / 21.1 / 102.4, f̂₁ 5.0 / 9.2 / 11.4, f̂₂ 7.8 / 11.9 / 53.6, MemPrint 2.2 / 12.2 / 19.0.
+
+## Off-grid loads 0.7 and 1.4 (`lfl_offgrid/off{0,1,2}/`, same four costed grids as `lfl/`)
+
+| policy | jobs/h 0.7 / 1.4 | response (min) 0.7 / 1.4 | kills |
+|---|---|---|---|
+| exact | 31.9 / 32.1 | 378 / 1,311 | 0 |
+| request | 21.7 / 21.7 | 1,657 / 2,637 | 0 |
+| mpr | 24.8 / 24.8 | 1,106 / 2,071 | 0 |
+| mpr+zacarias-past | 23.7 / 23.3 | 569 / 1,624 | 0 |
+| TARE three-stage (lifecycle + monitor) | 25.9 / 26.0 | 845 / 1,822 | 206 / 207 |
+| TARE one profiling run | 26.9 / 26.8 | 752 / 1,739 | 242 / 242 |
+
+Not checked against the fluid model here: `analysis/journal_model.py` is not in this repository.
