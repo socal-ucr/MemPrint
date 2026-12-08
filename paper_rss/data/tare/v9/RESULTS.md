@@ -282,3 +282,23 @@ libmpr runtime and monitor ratios already compare runs on one clock and are unch
 | prof_native (one profiling run) | TARE | 26.9 → **27.0** | 994 → 989 | 242 | 192.1 → 213.0 | 0 |
 
 Profiling costs 11% more core-hours; throughput moves by at most 0.2 jobs/h. The profiling run is one job per workload.
+
+## B. Profiler overhead below 1× (analysis of existing data)
+
+The to-do's figures (median 0.97×, atax 0.63×, llama.cpp 0.77–0.85×) are nprof_summary's mismatched clocks (see
+"Profiling runs below 1×" above). On one clock (`nprof_time_summary.csv`, 5 interleaved pairs):
+
+- **Overall:** 0.93–1.22×, median 1.03×, mean 1.045×. "≈1×, no slowdown" is not supported; say "a median of 1.03×
+  a native run, at most 1.22× (lulesh, 4.86 → 5.92 s, spread 1.21–1.24×)". Also above 1.1×: atax 1.19×, 2mm 1.11×,
+  gap-sssp 1.11×, gap-cc 1.10×.
+- **atax:** 1.19× (0.064 → 0.076 s; per-pair spread 1.16–1.25×), not within the spread of 1×. The 0.63× was the
+  sampler's +0.07 s in the glibc time, not run-to-run spread.
+- **llama.cpp:** 0.93× (135M) and 0.94× (360M), beyond the spread (0.91–0.99×, 0.92–0.96×). The cause is zero-skip.
+  The profiling run's max RSS is 166 MB against glibc's 347 MB (135M) and 400 against 717 MB (360M): the KV cache's
+  zeroing is skipped. libmpr's runtime with zero-skip off (`MPR_ZERO=0`, runs/ml `selfnz`) loses the speedup:
+  0.827 vs 0.736 s (135M) and 2.021 vs 1.803 s (360M) with zero-skip on; glibc 0.788 and 1.996 s. llama2.c shows no
+  difference (15.45 vs 15.43 s).
+- **Runtime overhead (0.88–1.03× on v9):** both sides are timed on the same (sampler) clock, so the range stands.
+  Below 1× only on llama.cpp (0.88–0.92×, zero-skip); without llama.cpp, 0.98–1.03× (corpus own) and 0.99–1.04×
+  (held-out). "No measurable overhead" fits; explain only llama.cpp.
+- **Estimator 0.99×:** not checked here (not from these runs).
