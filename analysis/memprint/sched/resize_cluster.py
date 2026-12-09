@@ -111,6 +111,11 @@ WINDOWS = int(os.environ.get("RESIZE_WINDOWS", "20"))   # the -w curve's windows
 # have stayed free that long in the job's own wall time (its base runtime over K samples), not at once: at each
 # sample the job holds its RSS less the smallest free amount over the last delay (0 before the run is that old).
 # MemRSS's margin is still calibrated on the immediate reclaim (the policy does not know the delay)
+# RESIZE_PROF_INTERVAL: the profiling run's monitor resampled to a coarser interval (seconds, a multiple of the 5 ms
+# trace, every k-th sample from the first), or "spw<N>": an interval scaled to the run, N samples per curve window
+# (never below 5 ms); its curve is binned by time (each of K slots the largest sample in it, an empty slot holding
+# the previous sample). Unset: the 5 ms trace as recorded, binned by sample index (at_slots).
+PROF_INTERVAL = os.environ.get("RESIZE_PROF_INTERVAL", "")
 RECLAIM_DELAY = float(os.environ.get("RESIZE_RECLAIM_DELAY", "0"))
 # RESIZE_TRACE=lisa: the SURF Lisa trace (lisa_stream.py) in place of the synthetic stream, on a Lisa-shaped cluster
 # (32 nodes of 16 cores, --locals GB each, a pool of a quarter of the local memory, as lisa_run.py): the trace's
@@ -232,6 +237,22 @@ def build_of(policy):
     return next((b for b in BUILDS if policy in (b, b + "-exact") or policy.startswith(b + "+")), None)
 
 
+def _resampled(t, base, dt=0.005):
+    """MemRSS's curve (data + file bytes less the base) from a monitor trace resampled to PROF_INTERVAL."""
+    s = t.seconds.to_numpy(float)
+    v = np.maximum((t.data_bytes + t.file_bytes).to_numpy(float) - base, 0)
+    T = s[-1] + dt
+    iv = T / (float(PROF_INTERVAL[3:]) * WINDOWS) if PROF_INTERVAL.startswith("spw") else float(PROF_INTERVAL)
+    idx = np.arange(0, len(s), max(1, int(iv / dt)))
+    slot = np.minimum((s[idx] / T * K).astype(int), K - 1)
+    out = np.full(K, -1.0)
+    np.maximum.at(out, slot, v[idx])
+    for i in range(K):   # an empty slot holds the previous sample (before the first: the first)
+        if out[i] < 0:
+            out[i] = out[i - 1] if i else v[idx[0]]
+    return out
+
+
 def _curve(t, col, base):
     """A run's timeline on K samples of progress (each the largest value in its share), less the baseline."""
     v = np.maximum(t[col].to_numpy(float) - base, 0)
@@ -292,7 +313,9 @@ def workloads():
                         for t in map(pd.read_csv, sorted(glob.glob(f"{at}/{label}-[0-9].monitor.csv")))]
             out[name].update(memrss=memrss("trim"), mpr_memrss=memrss("selftrim"))
             if PROF_RUNS:   # libmpr's curve from the profiling run (tare_runs.sh prof), not from the shrunk run
-                out[name]["mpr_memrss"] = memrss("prof", f"{PROF_RUNS}/{'minivite' if name == 'miniVite (pass)' else name}/")
+                at = f"{PROF_RUNS}/{'minivite' if name == 'miniVite (pass)' else name}/"
+                out[name]["mpr_memrss"] = [_resampled(t.dropna(), b) for t in map(pd.read_csv, sorted(glob.glob(
+                    f"{at}/prof-[0-9].monitor.csv")))] if PROF_INTERVAL else memrss("prof", at)
             # the "reclaim" truth: a node that takes the allocator's free bytes back, so a job holds its RSS less
             # them (the monitored run's of the same index, as est without the trimmed run's bound): MemRSS's target
             g, ms = gaps("trim"), gaps("selftrim")

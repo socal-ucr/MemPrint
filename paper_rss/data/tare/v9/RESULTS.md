@@ -552,3 +552,84 @@ sentence, the defensible one is:
 "On the Lisa trace, TARE raises throughput by 1.19× and 1.37× over exact peak allocation, at 32 and 16 GB per node,
 more than either of its components alone." It would need a caveat if look-back appears nearby: look-back is ahead at
 32 GB.
+
+# G. Sampling interval vs curve error (2026-12-09; Limitations "Fixed sampling interval")
+
+Scripts: `paper_rss/sampling_error.py` (offline, no program runs), `scripts/sampling_grid.sh` +
+`paper_rss/sampling_cluster.py` (cluster ladder). Output: `sampling/` (`sampling_error.txt`, `sampling_summary.csv`,
+`sampling_by_spw.csv`, `sampling_by_workload.csv`, `sampling_points.csv`, `sampling_run_to_run.csv`,
+`sampling_cluster.{csv,tex}`); runs in `$V/tare/sampling/<interval>/`.
+
+**Method.** The estimator's trace is TARE's 5 ms profiling monitor (`$V/tare/prof/<w>/prof-{1,2,3}.monitor.csv`, the
+curve `mpr+memrss-w` uses), for 29 workloads with 3 runs each. Each trace is downsampled to 10, 50 and 500 ms and
+5 s by keeping every k-th sample, at up to 20 phases. MemRSS's curve (data + file bytes less the glibc base) is
+rebuilt as in `resize_cluster.py`: K = 200 slots, then 20 windows widened by one (`oracles.curve(..., windows=20,
+widen=1)`). The coarse curves are binned by time (each slot holds the largest sample in it, and an empty slot holds
+the previous sample), so a sparse trace keeps its clock; the 5 ms reference is binned the same way.
+Errors are shares of the 5 ms curve's peak, the unit of TARE's margin. TARE's margin is a headroom of margin × the
+estimate's peak, with a recalibrated mean of 3.3% over workloads at 5 ms. *Under* is the largest shortfall below the
+5 ms curve in any window, which is what the margin must absorb. *Peak* is the error of the curve's maximum.
+
+Caveat on the reference: at 5 ms several short runs already have few samples per window: atax 0.8 (14 samples in
+0.07 s), NPB MG 3.0, llama.cpp-n32 6.2, SQLite 10.6. For these, the 5 ms curve is itself coarse. The two
+5 ms binnings (by sample index, as the simulator does, and by time) already differ by up to 0.60 of peak, at one
+step of llama.cpp-n32 that lands on a window boundary.
+
+## Error per interval (median over runs × phases per workload, then median / max over the 29 workloads)
+
+| Interval | samples/window, median (min) | under, median | under, max | peak error, median | peak error, worst workload | workloads over the 3.3% margin |
+|---|---|---|---|---|---|---|
+| 10 ms | 9.9 (0.35) | 0.4% | 17.3% | 0.0% | −2.5% | 8 (llama.cpp-n32, atax, GAP bfs/cc/pr/sssp, SQLite, NPB MG) |
+| 50 ms | 2.0 (0.05) | 3.0% | 72.6% | 0.0% | −19.6% | 14 |
+| 500 ms | 0.20 (0.05) | 34.7% | 92.7% | −0.3% | −34.7% | 20 |
+| 5 s | 0.05 | 23.2% | 95.0% | −23.2% | −95.0% | 16 |
+| *run-to-run at 5 ms* | — | 0.2% | 9.1% | 0.0% | 0.0% | 4 |
+
+At 500 ms and 5 s a run keeps one or two samples, held flat over the run. The curve then overestimates as often as
+it misses, which is why some "under" values at 5 s are lower than at 500 ms. Most of the 10 ms misses are short
+spikes of one or two samples: GAP's spike just before exit, and llama.cpp-n32's weight load.
+
+## Error against samples per window (all workloads × runs × intervals × phases)
+
+| samples per window ≥ | points | workloads | under, p90 | under, max | share over 3.3% | over the margin |
+|---|---|---|---|---|---|---|
+| 5 | 366 | 26 | 1.6% | 19.9% | 6.8% | GAP ×4, lua, LULESH, miniVite, SQLite |
+| 10 | 144 | 14 | 0.7% | 10.4% | 2.8% | gap-pr, lua |
+| **15** | 96 | 11 | 0.6% | **2.6%** | 0 | — |
+| 20 | 42 | 7 | 0.0% | 0.7% | 0 | — |
+
+**N = 15 samples per window (300 per run): the curve stays within 2.6% of its peak, inside the 3.3% margin, for every
+workload, run and phase.** Caveat: only the 11 workloads with ≥ 30 samples per window at 5 ms (runs ≥ about 3 s)
+reach that density after downsampling, so the rule is tested on longer runs only.
+
+## Cluster ladder with the resampled curves (`sampling_cluster.tex`)
+
+TARE on the default costed cluster (load 0.8, 3 seeds × 3 offsets), its curve from the resampled profiling trace,
+with the margin **recalibrated** on the resampled curves, as a deployment at that interval would be. Paired with the
+exact peak allocation of `sens/base_0`.
+
+| Profiling interval | gain | range | response speedup | range | kills | margin | uncovered |
+|---|---|---|---|---|---|---|---|
+| 5 ms, as recorded (= Table VI) | 1.26× | 1.21–1.31 | 1.93× | 1.67–2.31 | 242 | 3.3% | atax, darknet, miniVite, SQLite |
+| 5 ms, binned by time (control) | 1.25× | 1.19–1.31 | 1.91× | 1.65–2.20 | 201 | 3.3% | same |
+| 10 ms | 1.18× | 1.12–1.22 | 1.65× | 1.41–1.96 | 182 | 6.7% | atax, darknet, gap-bfs, miniVite |
+| 50 ms | **0.74×** | 0.71–0.81 | 0.64× | 0.58–0.70 | 478 | 33.2% | atax, gap-bfs, gap-cc, NPB MG |
+| 500 ms | 0.47× | 0.45–0.48 | 0.31× | 0.30–0.33 | 1,554 | 100.6% | atax, NPB MG, perl |
+| **15 samples per window** | **1.26×** | 1.21–1.31 | 1.92× | 1.67–2.22 | 200 | 3.3% | same as 5 ms |
+
+- **A fixed coarse interval costs more than the curve error alone suggests.** The margin is the leave-one-out q90 of
+  all workloads' needs, so the short runs' misses raise every workload's headroom. It doubles at 10 ms
+  (6.7%, gain 1.26× → 1.18×), and at 50 ms it reaches 33% and TARE loses to peak allocation (0.74×; atax and NPB MG
+  are killed 282 and 158 times).
+- **The run-scaled interval costs nothing:** 1.26× [1.21–1.31], the same as the 5 ms control, with the same margin and
+  the same uncovered workloads. It coarsens 11 of the 29 workloads: quicksilver, python, darknet and kripke to
+  10 ms, gemm to 15 ms, llama2c-42M, minife and LULESH to 20 ms, 2mm to 25 ms, jacobi-2d to 40 ms and
+  llama2c-110M to 50 ms. The other 18 run for under 3 s and stay at 5 ms (they would need a finer interval than
+  5 ms to reach 15 samples per window).
+- The binning control (index vs time) moves kills 242 → 201 (darknet 102 → 60) but not the gain (1.26 vs 1.25).
+
+**Suggested Limitations sentence (not applied).** "The interval can scale with the run length: 15 samples per window
+(300 per run) keep the curve within 2.6% of its peak, inside the 3.3% margin, and leave the cluster gain unchanged
+(1.26×); a fixed 10 ms interval already doubles the margin and lowers the gain to 1.18×." Precise version for the
+caveat: the 15-sample rule was tested on the 11 workloads that run for ≥ 3 s; runs shorter than 1.5 s have fewer
+than 15 samples per window even at 5 ms.
