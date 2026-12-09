@@ -369,4 +369,90 @@ RSS 6.5 / 21.1 / 102.4, f̂₁ 5.0 / 9.2 / 11.4, f̂₂ 7.8 / 11.9 / 53.6, MemPr
 | TARE three-stage (lifecycle + monitor) | 25.9 / 26.0 | 845 / 1,822 | 206 / 207 |
 | TARE one profiling run | 26.9 / 26.8 | 752 / 1,739 | 242 / 242 |
 
-Not checked against the fluid model here: `analysis/journal_model.py` is not in this repository.
+Checked against the fluid model below (section E2).
+
+# E2. Checks against the SIGMETRICS text (ISPASS2027 0e1f8b3, `main-sigmetrics.tex`)
+
+Read only; nothing in `~/ISPASS2027` was changed. `analysis/journal_model.py` was run on a scratch copy of the
+paper tree against this directory: every number it prints and every table and `.dat` file it writes are identical to
+the committed ones, apart from the name order in one row of `journal-coverage.tex` (q = 0.9: the committed file says
+"darknet, miniVite, SQLite", the script writes "SQLite, darknet, miniVite"). `paper_rss/journal_check.py` (output in
+`sigm/journal_check.txt`) fits the fluid model the same way (grid loads 0.4–1.2 only) and applies it unchanged to
+the off-grid loads, then checks the per-offset coverage, the margin sweep and the kills against the text.
+
+## Fluid model at loads 0.7 and 1.4 (λ = 61.1 jobs/h per unit load and k = 1,103, both from the grid)
+
+| policy | wait 0.7 (h): sim / fluid | wait 1.4 (h): sim / fluid |
+|---|---|---|
+| exact peak allocation | 26.7 / 25.1 (−6%) | 43.1 / 38.0 (−12%) |
+| Estimator curve only | 21.7 / 23.3 (+7%) | 38.2 / 36.1 (−5%) |
+| Site Runtime only | 17.6 / 18.7 (+7%) | 33.7 / 31.5 (−6%) |
+| **TARE** | 11.7 / 15.2 (**+30%**) | 28.1 / 28.2 (0%) |
+| exact curve, unshrunk | 5.4 / 8.8 (+61%) | 21.0 / 21.5 (+2%) |
+| exact curve, shrunk | 2.7 / 6.2 (+133%) | 16.9 / 18.8 (+11%) |
+| dyn. oracle | 9.5 / 21.6 | 26.3 / 34.6 |
+| dyn. look-back | 8.6 / 20.7 | 26.2 / 34.5 |
+
+* The 12 off-grid fixed-reservation points: R² = 0.952 with the grid's k; refitting k on all 42 points gives 1,112
+  and R² = 0.965 (paper: 0.967 over 30). The model holds out of sample.
+* The deployable policies' error at 1.4 is at most 5.1 h (12%, exact peak allocation). At 0.7 TARE's wait is 3.5 h
+  (30%) below the prediction, outside the paper's "within 4.5 hours (17%)" for loads ≥ 0.8. It is the same sign as
+  the paper's backfilling explanation (2.6 h too high at 0.8), and it grows as the load falls.
+* The bounds are over-predicted by 3.3–3.6 h at 0.7, as at the grid loads.
+* Dynamic provisioning waits 12.1 h less than predicted at 0.7 and 8.3–8.4 h less at 1.4. The paper's "9 to 12 hours
+  less ... at loads 0.6 to 1.0" holds at 0.7. At 1.4 the gap shrinks, as at 1.2 (9.0–9.3 h).
+* Amplification (Eq. amp), TARE against exact peak allocation: predicted / simulated wait ratio 1.65 / 2.29 at 0.7 and
+  1.35 / 1.53 at 1.4 (paper at 0.8: 1.58 / 1.96). The model under-predicts the gain at every load from 0.6 to 1.4.
+
+## Load-sweep claims extended to 0.7 and 1.4
+
+All of these hold at both off-grid loads:
+
+* Throughput is flat from 0.6 up for every policy (saturation): request 21.5–21.8, TARE 26.7–27.0, shrunk 33.3–34.9.
+* The order of the four rows (peak < estimator < Site Runtime < TARE) holds in throughput and response time.
+* TARE completes more jobs per hour than look-back (26.9 vs 23.7 at 0.7; 26.8 vs 23.3 at 1.4).
+* Look-back responds sooner (569 vs 752 min at 0.7; 1,624 vs 1,739 at 1.4). TARE responds sooner only at 0.4.
+* Paired TARE/peak gain: 1.20–1.28 at 0.7 and 1.20–1.27 at 1.4. Response speedup: 1.87–2.76 at 0.7 and 1.41–1.69 at 1.4.
+
+Decomposition (Little's law): TARE's factors at 0.7 match 0.8 within 0.02: u ×1.10, η ×1.13, 1/D̄ ×0.99 and X ×1.24.
+At 1.4, TARE's u rises to ×1.19 but 1/D̄ falls to ×0.94, so X is ×1.24. The paper's "neither component changes D̄" is
+then off by 6%. Look-back's D̄ penalty grows from 1/D̄ ×0.71 to ×0.64.
+
+## Margin coverage at every estimate offset (paper Table "coverage", offset 0 only)
+
+| q | guarantee | observed, offset 0 / 1 / 2 | mean margin (% of peak), 0 / 1 / 2 |
+|---|---|---|---|
+| 0.70 | 65.5% | 69.0 / 69.0 / 69.0% | 0.63 / 1.08 / 0.53 |
+| 0.80 | 75.9% | 79.3 / 79.3 / **75.9**% | 1.65 / 1.80 / 1.90 |
+| 0.90 | 86.2% | 89.7 / **86.2** / 89.7% | 2.85 / 3.77 / 3.38 |
+| 0.95 | 89.7% | 93.1 / 93.1 / 93.1% | 7.91 / 8.19 / 8.99 |
+| 1.00 | 96.6% | 96.6 / 96.6 / 96.6% | 14.86 / 16.29 / 15.73 |
+
+"At every quantile, the observed coverage meets the guarantee" holds at all three offsets, with equality at two
+cells (bold). At q = 0.9, offset 1 leaves atax uncovered as well (need 3.9% against a margin of 2.5–2.6%). SQLite's
+need is 4.2% at offset 1 and 4.0% at offset 2, against 4.3% at offset 0. Needs above 2.5% of peak:
+
+* offset 0: darknet 15.0, miniVite 10.3, SQLite 4.3
+* offset 1: darknet 16.5, miniVite 10.8, SQLite 4.2, atax 3.9
+* offset 2: darknet 15.9, miniVite 12.3, SQLite 4.0, GAP sssp 3.2, atax 2.9
+
+The text says "two need 10% or more", which holds at every offset.
+
+## Text that the new runs contradict or can support
+
+1. **§5 "Response-time gap to oracle bounds"** says darknet and miniVite are killed and rerun 242 times per stream.
+   Per workload, the 241.8 kills are darknet 101.7 and miniVite 101.3 (42% each), SQLite 27.7 (11%; at every
+   offset: 41.3, 18.0, 23.7) and atax 11.1 (5%; offset 1 only). SQLite should be named. The §5.8 coverage paragraph
+   already lists SQLite as uncovered, so the two paragraphs disagree.
+2. **§5.8 "Tail cost of full coverage"** argues from the margin alone; the cluster sweep supports it directly. At
+   q = 1.0, TARE completes 22.5 jobs/h (−17%), responds in 1,560 min against 989, and still kills darknet 46 times. At
+   q = 0.95: 24.9 jobs/h, 202 kills. At q = 0.8: 25.0 jobs/h, 419 kills (minife, NPB CG, GAP cc/sssp join). q = 0.9 is the
+   throughput optimum of the four; the wasted core-hours fall monotonically, 889 → 572 → 330 → 139.
+3. **Fluid-model accuracy** ("within 4.5 hours (17%)" at loads ≥ 0.8): at 1.4 it is 5.1 h (12%), and at 0.7 TARE is
+   off by 30%. The R² claim holds out of sample (0.952 on the 12 new points).
+4. **Table nprof (`tables/nprof.tex`)** still has the old-clock libmpr column (atax 0.63×, llama.cpp 0.77×/0.85×,
+   NPB MG 0.88×, median 0.97×). The text two paragraphs earlier now quotes the like-for-like numbers (median 1.03×,
+   LULESH 1.22×, llama.cpp 0.93×) from `nprof_time_summary.csv`, so the table and the text disagree.
+5. Everything else that the journal-only text quotes was reproduced exactly from this directory. That covers λ = 61.1,
+   k = 1,103, R² = 0.967, the 1.58/1.96 amplification, the decomposition percentages, the paired ranges (1.21–1.31,
+   1.67–2.31; against look-back 1.10–1.25 and 0.74–1.27, 3 of 9), and coverage 86.2%/89.7% with margins 2.8% and 14.9%.

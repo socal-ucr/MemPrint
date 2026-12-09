@@ -1,0 +1,137 @@
+fluid model fitted on the grid: lambda = 61.1 jobs/h per unit load, k = 1103 jobs, R^2 = 0.967 over 30 points
+
+off-grid loads, model applied unchanged (wait in hours, mean of 9 runs):
+  policy             load  jobs/h   wait  fluid    err   rel
+  request             0.7    21.7   26.7   25.1   -1.7   -6%
+  request             1.4    21.7   43.1   38.0   -5.1  -12%
+  memrss-w            0.7    22.5   21.7   23.3   +1.6   +7%
+  memrss-w            1.4    22.5   38.2   36.1   -2.1   -5%
+  mpr                 0.7    24.8   17.6   18.7   +1.1   +7%
+  mpr                 1.4    24.8   33.7   31.5   -2.1   -6%
+  mpr+memrss-w        0.7    26.9   11.7   15.2   +3.5  +30%
+  mpr+memrss-w        1.4    26.8   28.1   28.2   +0.1   +0%
+  mpr+zacarias        0.7    23.3    9.5   21.6  +12.1 +127%
+  mpr+zacarias        1.4    23.2   26.3   34.6   +8.3  +32%
+  mpr+zacarias-past   0.7    23.7    8.6   20.7  +12.1 +141%
+  mpr+zacarias-past   1.4    23.3   26.2   34.5   +8.4  +32%
+  exact               0.7    31.9    5.4    8.8   +3.3  +61%
+  exact               1.4    32.1   21.0   21.5   +0.5   +2%
+  mpr-exact           0.7    34.5    2.7    6.2   +3.6 +133%
+  mpr-exact           1.4    34.8   16.9   18.8   +1.9  +11%
+  fixed-reservation policies, 12 off-grid points: R^2 = 0.952, max |err| 5.1 h
+  deployable policies: max |err| 5.1 h, max rel 30%  (paper, grid loads >= 0.8: 4.5 h, 17%)
+  k refitted on all 42 points: 1112 jobs, R^2 = 0.965
+
+wait amplification (Eq. amp), TARE vs exact peak allocation:
+  load 0.6: lambda 36.7, X 21.5 -> 26.7 (1.243x), predicted wait ratio 1.90, simulated 3.10
+  load 0.7: lambda 42.8, X 21.7 -> 26.9 (1.241x), predicted wait ratio 1.65, simulated 2.29 (off-grid)
+  load 0.8: lambda 48.9, X 21.5 -> 27.0 (1.259x), predicted wait ratio 1.58, simulated 1.96
+  load 1.0: lambda 61.1, X 21.8 -> 26.9 (1.239x), predicted wait ratio 1.43, simulated 1.70
+  load 1.2: lambda 73.3, X 21.7 -> 26.9 (1.236x), predicted wait ratio 1.37, simulated 1.58
+  load 1.4: lambda 85.5, X 21.7 -> 26.8 (1.239x), predicted wait ratio 1.35, simulated 1.53 (off-grid)
+
+saturation: throughput by load (jobs/h, mean of 9 runs)
+  policy                0.4    0.6    0.7    0.8    1.0    1.2    1.4
+  request              21.3   21.5   21.7   21.5   21.8   21.7   21.7
+  memrss-w             22.0   22.6   22.5   22.9   22.6   22.7   22.5
+  mpr                  23.3   24.6   24.8   24.9   25.0   24.9   24.8
+  mpr+memrss-w         24.1   26.7   26.9   27.0   26.9   26.9   26.8
+  mpr+zacarias         22.6   23.3   23.3   24.0   23.4   23.3   23.2
+  mpr+zacarias-past    22.7   23.7   23.7   23.4   23.3   23.3   23.3
+  exact                24.1   31.5   31.9   31.8   32.0   32.1   32.1
+  mpr-exact            24.4   33.3   34.5   34.9   34.9   34.7   34.8
+  steady response (min)
+  request               345   1345   1656   1889   2216   2464   2637
+  memrss-w              218   1039   1352   1581   1936   2154   2342
+  mpr                   124    800   1106   1346   1672   1909   2071
+  mpr+memrss-w           75    468    752    989   1327   1581   1739
+  mpr+zacarias           77    377    624    793   1206   1458   1629
+  mpr+zacarias-past      80    303    569    949   1250   1428   1624
+  exact                  59    168    378    599    928   1149   1311
+  mpr-exact              56     95    211    372    668    918   1068
+
+paper claims at every load 0.4-1.4:
+  load 0.4: 4-row throughput order holds (21.3, 22.0, 23.3, 24.1); response order holds; TARE vs look-back jobs/h 24.1 vs 22.7, response 75 vs 80 min (TARE sooner); TARE/peak paired gain 1.10-1.18, speedup 3.37-6.66
+  load 0.6: 4-row throughput order holds (21.5, 22.6, 24.6, 26.7); response order holds; TARE vs look-back jobs/h 26.7 vs 23.7, response 468 vs 303 min (look-back sooner); TARE/peak paired gain 1.20-1.27, speedup 2.27-5.42
+  load 0.7: 4-row throughput order holds (21.7, 22.5, 24.8, 26.9); response order holds; TARE vs look-back jobs/h 26.9 vs 23.7, response 752 vs 569 min (look-back sooner); TARE/peak paired gain 1.20-1.28, speedup 1.87-2.76
+  load 0.8: 4-row throughput order holds (21.5, 22.9, 24.9, 27.0); response order holds; TARE vs look-back jobs/h 27.0 vs 23.4, response 989 vs 949 min (look-back sooner); TARE/peak paired gain 1.21-1.31, speedup 1.67-2.31
+  load 1.0: 4-row throughput order holds (21.8, 22.6, 25.0, 26.9); response order holds; TARE vs look-back jobs/h 26.9 vs 23.3, response 1327 vs 1250 min (look-back sooner); TARE/peak paired gain 1.20-1.28, speedup 1.49-1.86
+  load 1.2: 4-row throughput order holds (21.7, 22.7, 24.9, 26.9); response order holds; TARE vs look-back jobs/h 26.9 vs 23.3, response 1581 vs 1428 min (look-back sooner); TARE/peak paired gain 1.17-1.27, speedup 1.41-1.76
+  load 1.4: 4-row throughput order holds (21.7, 22.5, 24.8, 26.8); response order holds; TARE vs look-back jobs/h 26.8 vs 23.3, response 1739 vs 1624 min (look-back sooner); TARE/peak paired gain 1.20-1.27, speedup 1.41-1.69
+
+Little's-law decomposition (relative to exact peak allocation):
+  load 0.7
+    request            X 1.000 = u 1.000 x eta 1.000 x 1/D 1.000  (u 0.561, eta 0.727)
+    memrss-w           X 1.037 = u 1.004 x eta 1.058 x 1/D 0.976  (u 0.563, eta 0.768)
+    mpr                X 1.142 = u 1.092 x eta 1.040 x 1/D 1.006  (u 0.613, eta 0.755)
+    mpr+memrss-w       X 1.241 = u 1.104 x eta 1.132 x 1/D 0.993  (u 0.619, eta 0.823)
+    mpr+zacarias       X 1.073 = u 1.214 x eta 1.227 x 1/D 0.721  (u 0.681, eta 0.891)
+    mpr+zacarias-past  X 1.094 = u 1.225 x eta 1.230 x 1/D 0.726  (u 0.687, eta 0.894)
+    exact              X 1.471 = u 1.104 x eta 1.376 x 1/D 0.968  (u 0.619, eta 1.000)
+    mpr-exact          X 1.589 = u 1.144 x eta 1.376 x 1/D 1.009  (u 0.642, eta 1.000)
+  load 0.8
+    request            X 1.000 = u 1.000 x eta 1.000 x 1/D 1.000  (u 0.560, eta 0.724)
+    memrss-w           X 1.068 = u 1.008 x eta 1.063 x 1/D 0.996  (u 0.565, eta 0.770)
+    mpr                X 1.162 = u 1.096 x eta 1.041 x 1/D 1.018  (u 0.614, eta 0.754)
+    mpr+memrss-w       X 1.259 = u 1.117 x eta 1.135 x 1/D 0.993  (u 0.626, eta 0.821)
+    mpr+zacarias       X 1.116 = u 1.243 x eta 1.231 x 1/D 0.730  (u 0.696, eta 0.891)
+    mpr+zacarias-past  X 1.088 = u 1.240 x eta 1.229 x 1/D 0.714  (u 0.695, eta 0.890)
+    exact              X 1.484 = u 1.130 x eta 1.381 x 1/D 0.951  (u 0.633, eta 1.000)
+    mpr-exact          X 1.624 = u 1.180 x eta 1.381 x 1/D 0.996  (u 0.661, eta 1.000)
+  load 1.4
+    request            X 1.000 = u 1.000 x eta 1.000 x 1/D 1.000  (u 0.543, eta 0.733)
+    memrss-w           X 1.040 = u 1.048 x eta 1.049 x 1/D 0.946  (u 0.569, eta 0.769)
+    mpr                X 1.146 = u 1.122 x eta 1.024 x 1/D 0.997  (u 0.610, eta 0.750)
+    mpr+memrss-w       X 1.239 = u 1.186 x eta 1.116 x 1/D 0.936  (u 0.645, eta 0.818)
+    mpr+zacarias       X 1.073 = u 1.420 x eta 1.201 x 1/D 0.629  (u 0.772, eta 0.880)
+    mpr+zacarias-past  X 1.074 = u 1.396 x eta 1.210 x 1/D 0.636  (u 0.759, eta 0.887)
+    exact              X 1.482 = u 1.201 x eta 1.365 x 1/D 0.904  (u 0.652, eta 1.000)
+    mpr-exact          X 1.605 = u 1.289 x eta 1.365 x 1/D 0.913  (u 0.700, eta 1.000)
+
+leave-one-out margin coverage by estimate offset (need_prof; guarantee (floor(q(m-1))+1)/(m+1)):
+  q 0.70 offset 0: guarantee 65.5%, observed 20/29 (69.0%), mean margin 0.63% of peak, uncovered ['atax', 'darknet', 'gap-cc', 'miniVite (pass)', 'minife', 'npb-cg', 'npb-mg', 'perl', 'sqlite']
+  q 0.70 offset 1: guarantee 65.5%, observed 20/29 (69.0%), mean margin 1.08% of peak, uncovered ['atax', 'darknet', 'gap-bfs', 'gap-sssp', 'miniVite (pass)', 'minife', 'npb-cg', 'perl', 'sqlite']
+  q 0.70 offset 2: guarantee 65.5%, observed 20/29 (69.0%), mean margin 0.53% of peak, uncovered ['atax', 'darknet', 'gap-sssp', 'miniVite (pass)', 'minife', 'npb-cg', 'npb-mg', 'perl', 'sqlite']
+  q 0.80 offset 0: guarantee 75.9%, observed 23/29 (79.3%), mean margin 1.65% of peak, uncovered ['darknet', 'gap-cc', 'miniVite (pass)', 'minife', 'npb-cg', 'sqlite']
+  q 0.80 offset 1: guarantee 75.9%, observed 23/29 (79.3%), mean margin 1.80% of peak, uncovered ['atax', 'darknet', 'miniVite (pass)', 'minife', 'npb-cg', 'sqlite']
+  q 0.80 offset 2: guarantee 75.9%, observed 22/29 (75.9%), mean margin 1.90% of peak, uncovered ['atax', 'darknet', 'gap-sssp', 'miniVite (pass)', 'minife', 'npb-cg', 'sqlite']
+  q 0.90 offset 0: guarantee 86.2%, observed 26/29 (89.7%), mean margin 2.85% of peak, uncovered ['darknet', 'miniVite (pass)', 'sqlite']
+  q 0.90 offset 1: guarantee 86.2%, observed 25/29 (86.2%), mean margin 3.77% of peak, uncovered ['atax', 'darknet', 'miniVite (pass)', 'sqlite']
+  q 0.90 offset 2: guarantee 86.2%, observed 26/29 (89.7%), mean margin 3.38% of peak, uncovered ['darknet', 'miniVite (pass)', 'sqlite']
+  q 0.95 offset 0: guarantee 89.7%, observed 27/29 (93.1%), mean margin 7.91% of peak, uncovered ['darknet', 'miniVite (pass)']
+  q 0.95 offset 1: guarantee 89.7%, observed 27/29 (93.1%), mean margin 8.19% of peak, uncovered ['darknet', 'miniVite (pass)']
+  q 0.95 offset 2: guarantee 89.7%, observed 27/29 (93.1%), mean margin 8.99% of peak, uncovered ['darknet', 'miniVite (pass)']
+  q 1.00 offset 0: guarantee 96.6%, observed 28/29 (96.6%), mean margin 14.86% of peak, uncovered ['darknet']
+  q 1.00 offset 1: guarantee 96.6%, observed 28/29 (96.6%), mean margin 16.29% of peak, uncovered ['darknet']
+  q 1.00 offset 2: guarantee 96.6%, observed 28/29 (96.6%), mean margin 15.73% of peak, uncovered ['darknet']
+  needs above 2.5% of peak, by offset:
+    offset 0: darknet 15.0%, miniVite (pass) 10.3%, sqlite 4.3%
+    offset 1: darknet 16.5%, miniVite (pass) 10.8%, sqlite 4.2%, atax 3.9%
+    offset 2: darknet 15.9%, miniVite (pass) 12.3%, sqlite 4.0%, gap-sssp 3.2%, atax 2.9%
+
+margin quantile sweep (TARE, load 0.8, 9 runs):
+  q 0.80: 25.0 jobs/h [23.8, 26.0], response 1090 min, kills 418.9, wasted 889 core-h
+  q 0.90: 27.0 jobs/h [25.8, 27.8], response 989 min, kills 241.8, wasted 572 core-h
+  q 0.95: 24.9 jobs/h [24.2, 25.4], response 1217 min, kills 202.3, wasted 330 core-h
+  q 1.00: 22.5 jobs/h [21.6, 23.1], response 1560 min, kills 45.6, wasted 139 core-h
+
+kills per simulation by workload (TARE, load 0.8; mean of 3 seeds per offset, offsets 0/1/2 -> mean):
+  q 0.80 (total 418.9):
+    darknet            103.0 / 103.0 / 103.0 -> 103.0 (25%)
+    miniVite (pass)    101.3 / 101.3 / 101.3 -> 101.3 (24%)
+    minife              91.0 /  91.0 /  90.7 ->  90.9 (22%)
+    npb-cg              68.0 /  33.0 /  35.0 ->  45.3 (11%)
+    sqlite              41.3 /  18.0 /  44.0 ->  34.4 (8%)
+    atax                 0.0 /  33.3 /  26.7 ->  20.0 (5%)
+    gap-cc              38.3 /   0.0 /   0.0 ->  12.8 (3%)
+    gap-sssp             0.0 /   0.0 /  33.3 ->  11.1 (3%)
+  q 0.90 (total 241.8):
+    darknet            101.7 / 101.7 / 101.7 -> 101.7 (42%)
+    miniVite (pass)    101.3 / 101.3 / 101.3 -> 101.3 (42%)
+    sqlite              41.3 /  18.0 /  23.7 ->  27.7 (11%)
+    atax                 0.0 /  33.3 /   0.0 ->  11.1 (5%)
+  q 0.95 (total 202.3):
+    darknet            101.7 / 101.3 / 101.7 -> 101.6 (50%)
+    miniVite (pass)    101.3 /  99.7 / 101.3 -> 100.8 (50%)
+  q 1.00 (total 45.6):
+    darknet             79.7 /  48.7 /   8.3 ->  45.6 (100%)
