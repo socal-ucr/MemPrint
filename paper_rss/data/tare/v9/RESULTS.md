@@ -456,3 +456,99 @@ The text says "two need 10% or more", which holds at every offset.
 5. Everything else that the journal-only text quotes was reproduced exactly from this directory. That covers λ = 61.1,
    k = 1,103, R² = 0.967, the 1.58/1.96 amplification, the decomposition percentages, the paired ranges (1.21–1.31,
    1.67–2.31; against look-back 1.10–1.25 and 0.74–1.27, 3 of 9), and coverage 86.2%/89.7% with margins 2.8% and 14.9%.
+
+# F. Sensitivity of the cluster gain and the ladder on Lisa (2026-12-08, night)
+
+Data: `$V/tare/sens/`, `$V/tare/sens_own/`, `$V/tare/lisa/` (V = `~/memprint-data/2026-12-08-v9`). Runner:
+`scripts/sens_lisa.sh {sens,own,lisa,lisa9}`; tables: `paper_rss/sens_lisa_tables.py` →
+`sens/{sensitivity,sensitivity_own,lisa_s3,lisa_s9}.{csv,tex}` (bordered, paired ranges as in Table VI).
+Setup is the costed `lfl` setup at load 0.8 (`--overheads native`, `RESIZE_LIFECYCLE=monitor`). TARE runs are
+3 seeds × 3 estimate offsets. Peak, Site Runtime and look-back rows are 3 seeds, because the offset does not
+change them. The old `tab:rss-sens` was not reused.
+
+Code added to `resize_cluster.py` (the defaults reproduce `lfl` off0 seed 0 bit for bit):
+- `RESIZE_WINDOWS` sets the curve windows (default 20).
+- `--beta` and `--pool` set the remote slowdown and the pool size; `--local` already existed.
+- `RESIZE_RECLAIM_DELAY` (s): the simulator had no reclaim cost. Now freed bytes count as reclaimable only after the
+  gap has stayed open for the full delay (a sliding minimum of the gap over the delay). This makes it a cost in
+  memory held, not in time. The margin is not recalibrated for it.
+- `RESIZE_LOAD_REF=own` scales the stream to the cluster under test, not to the default one.
+- `RESIZE_TRACE=lisa` (see the Lisa section below).
+
+## Sensitivity (one knob at a time; `sens/sensitivity.tex`)
+
+| Setting | TARE gain | range | resp. speedup | range | SRT | look-back | note |
+|---|---|---|---|---|---|---|---|
+| **Default** (32×128 GB, 1 TB pool, β 0.5, 20 windows) | **1.26×** | 1.21–1.31 | **1.93×** | 1.67–2.31 | 1.16× | 1.09× | = Table VI |
+| β 0.25 | 1.25× | 1.18–1.28 | 2.12× | 1.71–2.68 | 1.14× | 1.06× | |
+| β 1.0 | 1.25× | 1.17–1.31 | 1.76× | 1.54–2.02 | 1.16× | 1.10× | |
+| Windows 10 | 1.16× | 1.10–1.20 | 1.66× | 1.37–1.94 | 1.16× | 1.09× | kills 270 (NPB CG, perl, GAP join) |
+| **Windows 40** | **0.90×** | 0.80–0.98 | 0.91× | 0.72–1.10 | 1.16× | 1.09× | kills 398, atax 193 of them |
+| Reclaim delay 1 s | 1.22× | 1.18–1.28 | 1.86× | 1.59–2.22 | 1.15× | 1.07× | kills 267 |
+| Reclaim delay 10 s | 1.22× | 1.16–1.28 | 1.86× | 1.55–2.26 | 1.15× | 1.10× | kills 267 |
+| Reclaim delay 60 s | 1.21× | 1.17–1.26 | 1.85× | 1.59–2.21 | 1.14× | 1.10× | kills 299 (python, GAP, lua) |
+| *Capacity, load 0.8 against each cluster's own memory (`sens_own`):* | | | | | | | |
+| No pool | 1.10× | 1.07–1.12 | 2.34× | 2.00–2.66 | 1.08× | 0.92× | 1,112 jobs > 128 GB left out |
+| Pool 0.5 TB | 1.20× | 1.15–1.24 | 1.50× | 1.36–1.63 | 1.12× | 1.00× | |
+| Pool 2 TB | 1.15× | 1.10–1.18 | 2.13× | 1.87–2.27 | 1.07× | 1.11× | |
+| Local 64 GB | 1.19× | 1.17–1.21 | 1.46× | 1.40–1.55 | 1.11× | 1.10× | |
+| Local 256 GB | 1.12× | 1.08–1.16 | 2.15× | 1.81–2.85 | 1.07× | 0.87× | |
+
+The capacity knobs were also run on the default stream (`sensitivity.tex`). There, no pool (0.97×) and 256 GB local
+(1.01×) leave the cluster nearly idle (responses of 49–55 min), so those rows measure an unloaded cluster, not the
+policy. Use the own-load rows in the paper.
+
+**Claims.**
+- **The gain holds** under every remote slowdown β (1.25×), every reclaim delay up to 60 s (1.21–1.22×, kills
+  242 → 299), and every pool and local-memory size once the load is kept at 0.8. TARE beats exact peak
+  allocation in every one of these settings: the worst paired run is 1.07×.
+- **It shrinks** as memory gets plentiful: 1.10× with no pool, 1.12× at 256 GB, 1.15× at a 2 TB pool. The response
+  speedup does not shrink with it (2.1–2.3×).
+- **The curve window count is the sensitive knob.** At 10 windows the gain is 1.16×. At 40 windows TARE *loses* to
+  peak allocation (0.90×, 0.80–0.98): finer windows let atax's estimate undercut its short spikes, and atax is
+  killed 193 times (2,086 wasted core-h). The default of 20 is near the optimum, not a safe middle value. A
+  Limitations sentence should say that the window count was tuned. Site Runtime and look-back do not use the
+  curve, so their rows do not change with it.
+- TARE against look-back stays at or above 1.00× in all settings except windows 40 (0.71–0.91). In the own-load
+  2 TB-pool row it is 0.98–1.11.
+
+## The ladder on the Lisa trace (`sens/lisa_s9.tex`; `lisa_s3.tex` = seeds 0–2 only)
+
+Driver: the limit study's `lisa_run.py` uses `run.Setup` and has no `mpr*` policies. I therefore added
+`RESIZE_TRACE=lisa` to `resize_cluster.py`. It replays `lisa_stream.trace` arrivals, runtimes and node counts on a
+Lisa-shaped cluster: 32 nodes × 16 cores, pool = 32 × local / 4, load 0.8 against its own memory. Each job takes a
+workload's v9 curve. The scale maps the glibc peak RSS of that curve to the job's measured Lisa peak, and the seed
+picks both the trace window and the mapping, as in the limit study. Costs and overheads are those of `lfl`.
+9 seeds (0–8); MemRSS rows × 3 offsets = 27 runs.
+
+| Policy | 32 GB: jobs/h | gain | resp. speedup | 16 GB: jobs/h | gain | resp. speedup |
+|---|---|---|---|---|---|---|
+| Exact peak allocation | 4.40 | 1.00× | 1.00× | 1.62 | 1.00× | 1.00× |
+| Estimator curve only | 4.87 | 1.09× | 1.31× | 1.88 | 1.30× | 1.60× |
+| Site Runtime only | 5.19 | 1.16× | 1.21× | 1.93 | 1.17× | 1.23× |
+| **TARE** | 5.14 | **1.19×** | **1.46×** | 2.22 | **1.37×** | **1.79×** |
+| Site Runtime + look-back | 5.48 | 1.25× | 1.59× | 1.79 | 1.05× | 1.40× |
+| Exact curve, unshrunk (bound) | 5.84 | 1.37× | 1.75× | 2.11 | 1.39× | 1.84× |
+| Exact curve, shrunk (bound) | 5.97 | 1.40× | 1.93× | 2.56 | 1.53× | 2.30× |
+
+Gains and speedups are mean paired ratios to exact peak allocation for the same seed. The jobs/h column is the
+plain mean over seeds; the paired gain is the per-seed ratio, averaged. The two can rank rows differently.
+
+- **TARE is the top of the four-row ladder in both sizes on paired gain and on response.** Against Site Runtime only,
+  TARE is higher in 23/27 runs at 32 GB (1.03×) and 21/27 at 16 GB (1.17×). It responds sooner in 20/27 and 23/27.
+- **The strict four-row order does not hold.** At 16 GB the estimator-only row (1.30×, range 0.92–2.01) is above
+  Site Runtime only (1.17×). At 32 GB the plain jobs/h means put Site Runtime only (5.19) above TARE (5.14), and
+  the 3-seed run (`lisa_s3`) had TARE below Site Runtime on both measures.
+- **Look-back beats TARE at 32 GB:** 1.25× against 1.19×, and TARE is higher in only 6/27 runs. At 16 GB TARE wins in
+  27/27 runs (1.32×), because look-back restarts 669 jobs and wastes 45,735 core-h.
+- Kills are expensive on Lisa. Lisa jobs are long (median 13 min, mean 235 min), so the ~229 TARE kills (the same
+  four workloads as in Table VI) waste about 5,900 core-h, against 572 on the synthetic stream.
+- Bounds: exact unshrunk over exact peak gives 1.37× at 32 GB, against 1.29× in the limit study
+  (`2026-10-23-lisa`, uncosted `run.Setup`). That is the same direction and a similar size.
+
+**Suggested intro sentence (not applied; the paper was not edited).** The request was to add the sentence only if
+the four-row order holds. Strictly, it does not, so I recommend leaving the bullet as it is. If you want a wins-only
+sentence, the defensible one is:
+"On the Lisa trace, TARE raises throughput by 1.19× and 1.37× over exact peak allocation, at 32 and 16 GB per node,
+more than either of its components alone." It would need a caveat if look-back appears nearby: look-back is ahead at
+32 GB.

@@ -106,6 +106,39 @@ MONITOR_RATIO = {}   # workload -> (libmpr build, glibc build) run time with lib
 # monitor thread's slowdown (MONITOR_RATIO) instead of libmpr's runtime ratio alone.
 LIFECYCLE = os.environ.get("RESIZE_LIFECYCLE", "")
 CLUSTER_KW = {}   # cluster settings other than local memory (beta, pool) for the sensitivity runs; set by run()
+WINDOWS = int(os.environ.get("RESIZE_WINDOWS", "20"))   # the -w curve's windows (sensitivity: 10, 20, 40)
+# RESIZE_RECLAIM_DELAY (seconds, reclaim truth only): the node takes the allocator's free bytes back only once they
+# have stayed free that long in the job's own wall time (its base runtime over K samples), not at once: at each
+# sample the job holds its RSS less the smallest free amount over the last delay (0 before the run is that old).
+# MemRSS's margin is still calibrated on the immediate reclaim (the policy does not know the delay)
+RECLAIM_DELAY = float(os.environ.get("RESIZE_RECLAIM_DELAY", "0"))
+# RESIZE_TRACE=lisa: the SURF Lisa trace (lisa_stream.py) in place of the synthetic stream, on a Lisa-shaped cluster
+# (32 nodes of 16 cores, --locals GB each, a pool of a quarter of the local memory, as lisa_run.py): the trace's
+# arrivals, runtimes, node counts and cores per node, each job one of the workloads (drawn by seed as the synthetic
+# stream), scaled so that its glibc run's peak RSS is the job's measured peak; arrivals at the offered load against
+# the Lisa cluster's own memory
+TRACE = os.environ.get("RESIZE_TRACE", "")
+# RESIZE_LOAD_REF=own: the offered load against the simulated cluster's own memory (nodes x local + pool, with
+# CLUSTER_KW), the jobs larger than that cluster left out before the arrivals are scaled, for the capacity
+# sensitivity (pool, local memory); default: against the default cluster, the same stream for every setting
+LOAD_REF = os.environ.get("RESIZE_LOAD_REF", "")
+
+
+def cluster_for(local):
+    """The simulated cluster: the default (32 nodes x 32 cores, 1 TB pool) or Lisa's shape, with CLUSTER_KW."""
+    if TRACE == "lisa":
+        kw = dict(nodes=32, cores=16, pool=32 * local / 4)
+        kw.update(CLUSTER_KW)
+        return Cluster(local=local, **kw)
+    return Cluster(local=local, **CLUSTER_KW)
+
+
+def _delayed(rss, gap, base_min):
+    """RSS less the free bytes that have stayed free for RECLAIM_DELAY seconds of a run of base_min minutes."""
+    w = int(np.ceil(RECLAIM_DELAY / (base_min * 60.0 / K)))
+    padded = np.concatenate([np.zeros(w), np.asarray(gap, float)])
+    held = np.lib.stride_tricks.sliding_window_view(padded, w + 1).min(axis=1)
+    return np.maximum(rss - held, 0)
 
 
 def overhead_tables():
@@ -160,7 +193,7 @@ MEMRSS_POLICIES = ["memrss", "mpr+memrss", "memrss-w", "mpr+memrss-w", "memrss-p
 
 
 def _widened(e):
-    return oracles.curve(e, 0.0, windows=20, widen=1)
+    return oracles.curve(e, 0.0, windows=WINDOWS, widen=1)
 
 
 def _shape(e, mode):
@@ -264,6 +297,8 @@ def workloads():
             # them (the monitored run's of the same index, as est without the trimmed run's bound): MemRSS's target
             g, ms = gaps("trim"), gaps("selftrim")
             if g and ms:
+                out[name].update(gap=[g[k % len(g)] for k in range(len(out[name]["glibc"]))],
+                                 mpr_gap=[ms[k % len(ms)] for k in range(len(out[name]["mpr"]))])
                 out[name].update(reclaim=[(np.maximum(rss - g[k % len(g)], 0), com) for k, (rss, com) in
                                           enumerate(out[name]["glibc"])],
                                  mpr_reclaim=[(np.maximum(rss - ms[k % len(ms)], 0), com) for k, (rss, com) in
@@ -393,12 +428,18 @@ class Setup:
         need = self.need(truth, build, widened, aligned)
         return float(np.quantile([m for p, m in need.items() if p != name], q))
 
-    def stream(self, truth, load, seed, inflate=0.0):
-        """The jobs of one stream: workload, scale and both builds' truths; arrivals at the glibc offered load."""
-        ref = Cluster()
-        if seed not in self._trace:
-            self._trace[seed] = real.synthetic_trace(self.n, seed, cluster=ref)
-        tr = self._trace[seed]
+    def stream(self, truth, load, seed, inflate=0.0, local=128.0):
+        """The jobs of one stream: workload, scale and both builds' truths; arrivals at the glibc offered load.
+        (local: the Lisa cluster's local memory per node, RESIZE_TRACE=lisa only.)"""
+        lisa = TRACE == "lisa"
+        ref = cluster_for(local) if lisa else Cluster()
+        if (seed, lisa and local) not in self._trace:
+            if lisa:
+                from . import lisa_stream
+                self._trace[(seed, local)] = lisa_stream.trace(self.n, seed, cluster=ref)
+            else:
+                self._trace[(seed, False)] = real.synthetic_trace(self.n, seed, cluster=ref)
+        tr = self._trace[(seed, lisa and local)]
         rng = np.random.default_rng(seed + 7)
         jobs = []
         for i, r in tr.iterrows():
@@ -409,11 +450,18 @@ class Setup:
             mrss, mcom = w["mpr"][min(k, len(w["mpr"]) - 1)]
             req = np.maximum(rss, com).max()   # the user's request: what the program allocates, under any truth
             mreq = np.maximum(mrss, mcom).max()   # libmpr's request from its profile, under any truth
-            if truth == "reclaim":   # (RESIZE_EST_RUNS only)
+            peak_rss = rss.max()
+            if truth == "reclaim" and RECLAIM_DELAY > 0:
+                rss = _delayed(rss, w["gap"][k], r.base)
+                mk = min(k, len(w["mpr_gap"]) - 1)
+                mrss = _delayed(mrss, w["mpr_gap"][mk], r.base)
+            elif truth == "reclaim":   # (RESIZE_EST_RUNS only)
                 rss = w["reclaim"][k][0]
                 mrss = w["mpr_reclaim"][min(k, len(w["mpr_reclaim"]) - 1)][0]
             hrss, hcom = w["mprh"][min(k, len(w["mprh"]) - 1)]
-            s = r.req_gb / max(req, 1e-12)   # GB per byte of the program's own scale
+            # GB per byte of the program's own scale: the request is the trace's (synthetic), or the glibc run's
+            # peak RSS is the job's measured peak (Lisa)
+            s = (float(np.max(r.curve)) / max(peak_rss, 1e-12)) if lisa else r.req_gb / max(req, 1e-12)
             extra = {}
             for bld in ("trim", "mprt", "est", "mpre"):   # (RESIZE_RUNS, RESIZE_EST_RUNS only)
                 if bld in w:
@@ -425,7 +473,7 @@ class Setup:
             others = [x for j, x in enumerate(w["glibc"]) if j != k] or w["glibc"]
             mothers = [x for j, x in enumerate(w["mpr"]) if j != min(k, len(w["mpr"]) - 1)] or w["mpr"]
             hothers = [x for j, x in enumerate(w["mprh"]) if j != min(k, len(w["mprh"]) - 1)] or w["mprh"]
-            cap = Cluster().local + Cluster().pool
+            cap = ref.local + ref.pool
             um = untouched(others)
             info = dict(prog=name, scale=s, request=min(req * s * (1 + inflate), cap),
                         mpr_request=mreq * s, mprh_request=np.maximum(hrss, hcom).max() * s,
@@ -441,8 +489,12 @@ class Setup:
                 if f"{bld}_request" in info:
                     info[f"{bld}_request"], info[f"{bld}_um"] = max(info["request"], info[f"{bld}_request"]), info["um"]
             jobs.append(Job(id=i, arrival=r.arrival, cores=int(r.procs), base=int(r.base),
-                            resident=info["glibc_truth"], info=info, shape=name))
-        gbmin = sum(at_slots(j.resident, j.base).sum() for j in jobs)
+                            resident=info["glibc_truth"], info=info, shape=name,
+                            nodes=int(r.nodes) if lisa else 1))
+        if LOAD_REF == "own":
+            ref = cluster_for(local)
+            jobs = [j for j in jobs if j.info["request"] <= ref.local + ref.pool + 1e-9]
+        gbmin = sum(at_slots(j.resident, j.base).sum() * j.nodes for j in jobs)
         t = real.scale_arrivals([j.arrival for j in jobs], load, ref, gbmin)
         for j, a in zip(jobs, t):
             j.arrival = int(a)
@@ -526,8 +578,12 @@ def _one(task):
     truth, load, seed, policy, local, inflate = task
     try:
         import time
-        cluster = Cluster(local=local, **CLUSTER_KW)
-        jobs = _setup.assign(_setup.stream(truth, load, seed, inflate), policy)
+        cluster = cluster_for(local)
+        jobs = _setup.assign(_setup.stream(truth, load, seed, inflate, local=local), policy)
+        # jobs larger than the whole cluster's memory (no pool: than a node) are left out of every policy alike
+        cap = cluster.local + cluster.pool
+        jobs = [j for j in jobs if j.info["request"] <= cap + 1e-9]
+        dropped = _setup.n - len(jobs)   # (with RESIZE_LOAD_REF=own, left out before the arrivals were scaled)
         prof = sum(j.cores * j.base for j in jobs if getattr(j, "profiling", False)) / 60
         mon = sum(j.cores * j.base for j in jobs if getattr(j, "monitored", False)) / 60
         t0 = time.process_time()
@@ -536,6 +592,8 @@ def _one(task):
         return dict(truth=truth, load=load, seed=seed, policy=policy, local_gb=local, inflate=inflate,
                     overheads=_setup.overheads, lifecycle=LIFECYCLE,
                     profiling_core_h=prof, monitored_core_h=mon, margin_q=MARGIN_Q, est_offset=EST_OFFSET,
+                    trace=TRACE or "synthetic", beta=cluster.beta, pool_gb=cluster.pool, windows=WINDOWS,
+                    reclaim_delay_s=RECLAIM_DELAY, dropped=dropped, load_ref=LOAD_REF or "default",
                     sim_cpu_s=time.process_time() - t0,
                     kills_by=json.dumps(sim.kills_by, sort_keys=True), **s,
                     **steady(d, sim))
@@ -572,9 +630,12 @@ def main():
     ap.add_argument("--procs", type=int, default=28)
     ap.add_argument("--overheads", choices=["none", "native", "pin"], default="none")
     ap.add_argument("--inflate", type=float, nargs="+", default=[0.0])
+    ap.add_argument("--beta", type=float)   # remote-memory slowdown (default Cluster's 0.5)
+    ap.add_argument("--pool", type=float)   # pool GB (default 1024; Lisa: a quarter of the local memory)
     a = ap.parse_args()
+    kw = {k: v for k, v in (("beta", a.beta), ("pool", a.pool)) if v is not None}
     run(a.out, truths=a.truths, loads=a.loads, seeds=a.seeds, policies=a.policies, locals_=a.locals, procs=a.procs, overheads=a.overheads,
-        inflates=a.inflate)
+        inflates=a.inflate, cluster_kw=kw)
 
 
 if __name__ == "__main__":
