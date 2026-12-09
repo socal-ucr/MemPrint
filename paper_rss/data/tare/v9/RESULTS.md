@@ -735,9 +735,7 @@ per-site totals for every block, but no timeline. So there are two measures:
 | cc1 | 91.4% | 90.1% | 4.6% | 96.0% | 40.1% | 27.6% |
 | llama.cpp (3 configurations) | 41–45% | 38–45% | 3.4–3.8% | 45–48% | — | — |
 
-Every other workload has less than 16% of its peak outside blocks ≥ 64 KB: miniVite 15.4%, llama2c-110M 9.9%,
-quicksilver 7.3%, darknet 4.3%, and the rest below 2%. That is 19 of 29 workloads with less than 2% of the peak
-outside large blocks. The 64 KB – 256 KiB band (in the runtime, outside the plan) is small everywhere: median 0.1%;
+Every other workload has at most 26% of its peak outside blocks ≥ 64 KB: llama2c-15M 26.0%, llama2c-42M 17.2%, miniVite 15.4%, llama2c-110M 9.9%, quicksilver 7.3%, darknet 4.3%, and the other 15 workloads below 2%. The 64 KB – 256 KiB band (in the runtime, outside the plan) is small everywhere: median 0.1%;
 llama2c-15M 13.6%, llama2c-42M 8.1%, quicksilver 4.9%, cc1 4.6%.
 
 **The two measures disagree in two places.**
