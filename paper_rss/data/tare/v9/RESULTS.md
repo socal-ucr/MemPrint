@@ -633,3 +633,70 @@ exact peak allocation of `sens/base_0`.
 (1.26×); a fixed 10 ms interval already doubles the margin and lowers the gain to 1.18×." Precise version for the
 caveat: the 15-sample rule was tested on the 11 workloads that run for ≥ 3 s; runs shorter than 1.5 s have fewer
 than 15 samples per window even at 5 ms.
+
+# H. Window count calibrated like the margin (2026-12-09; Limitations "Tuned window count")
+
+Scripts: `scripts/windows_grid.sh`, `paper_rss/windows_calib.py`. Output: `windows/` (`windows_calib.txt`,
+`windows_by_count.csv`, `windows_calib.csv`, `windows_runs.csv`, `windows.tex`, `windows_per_workload.{txt,csv}`).
+Runs: `$V/tare/windows/`.
+
+**Setup.** TARE (`mpr+memrss-w`, one profiling run) on the default costed cluster: reclaim truth, native costs, the
+margin recalibrated at every count. Loads 0.4–1.4, seeds 0–5, estimate offsets 0–2: 108 runs per count. Peak
+allocation is run once (the count does not touch it), and every ratio is paired by seed and load. The 20-window rows
+at load 0.8, seeds 0–2 reproduce `lfl` exactly (27.022 jobs/h, 1.26× [1.21–1.31]).
+New option: `RESIZE_WINDOWS=sec<τ>` gives each workload one window per τ seconds of its profiling run (median of its
+3 monitored runs), clipped to 5–40.
+
+## Gain by window count (mean over seeds × offsets; `windows.tex`)
+
+| Windows | 0.4 | 0.6 | 0.8 | 1.0 | 1.2 | 1.4 | all loads | range | resp. speedup | kills | wasted core-h |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 1.11 | 1.16 | 1.17 | 1.16 | 1.17 | 1.16 | 1.15× | 1.03–1.28 | 1.91× | 263 | 421 |
+| 15 | 1.13 | 1.22 | 1.22 | 1.22 | 1.22 | 1.22 | 1.20× | 1.04–1.30 | 2.08× | 226 | 467 |
+| **20** | **1.14** | **1.25** | **1.26** | **1.25** | **1.25** | **1.25** | **1.23×** | 1.04–1.34 | 2.31× | 238 | 560 |
+| 25 | 1.13 | 1.22 | 1.22 | 1.21 | 1.21 | 1.21 | 1.20× | 1.05–1.32 | 2.11× | 279 | 607 |
+| 30 | 1.06 | 1.08 | 1.09 | 1.07 | 1.08 | 1.08 | 1.08× | 0.96–1.23 | 1.50× | 322 | 1,125 |
+| 40 | 0.88 | 0.89 | 0.88 | 0.88 | 0.88 | 0.88 | 0.88× | 0.73–1.05 | 0.89× | 405 | 2,468 |
+| 1 per 0.05 s (5–40) | 1.14 | 1.27 | 1.27 | 1.27 | 1.27 | 1.26 | **1.25×** | 1.03–1.37 | **2.44×** | 261 | 583 |
+| 1 per 0.1 s | 1.12 | 1.20 | 1.21 | 1.20 | 1.20 | 1.22 | 1.19× | 1.02–1.37 | 2.14× | 309 | 477 |
+| 1 per 0.2 s | 1.10 | 1.15 | 1.15 | 1.14 | 1.15 | 1.15 | 1.14× | 1.01–1.34 | 1.77× | 315 | 561 |
+
+## Held-out choice (largest mean gain on the calibration split, tested on the rest; `windows_calib.csv`)
+
+| Split | chosen | best on test | loss |
+|---|---|---|---|
+| seeds 0–2 → 3–5 | 20 | 20 | 0% |
+| loads 0.4/0.8/1.2 → 0.6/1.0/1.4 | 20 | 20 | 0% |
+| leave one seed out (6 folds) and one load out (6 folds) | 20 in 12/12 | 20 in 12/12 | 0% |
+| same with the per-workload rules as candidates | 1 per 0.05 s in all | 1 per 0.05 s in all | 0% |
+
+The response speedup as the objective gives the same choices. 20 is the best fixed count at every load and for
+every seed, so the held-out choice cannot miss.
+
+**Why: a property of the programs, not of the stream.** Changing the seed or the load does not change what sets the
+best count, so these splits test stability, not transfer to new programs. The offline check per workload
+(`windows_per_workload.txt`) measures the reserved memory-time needed to cover every run with the workload's own
+headroom. By that measure, more windows are better for 24 of 29 workloads, and 40 is best for most of them. The
+exception that sets the cluster optimum is atax: 14 samples in 0.07 s. At 40 windows its curve has windows with no
+sample, its need jumps to 0.947 of peak (0.03 at 20), and the leave-one-out margin rises from 2.8% to 6.1% for
+everyone (offset 0). The fixed count is therefore capped by the shortest run's samples per window, the same limit
+section G found for the interval. The per-job rule removes the cap: atax 5, NPB MG 6, llama.cpp-n32 13, SQLite 22,
+and 40 for the 15 runs ≥ 2 s. It beats 20 by 1.2% in gain (higher in 80/108 paired runs, 0.96–1.05) and by 5% in
+response (sooner in 92/108).
+
+**Suggested Limitations paragraph (not applied; the paper at 0e1f8b3 has no "Tuned window count" paragraph and no
+§5 "Curve windows" paragraph, so these are new text).**
+"\textbf{Window count.} A cluster chooses the window count on held-out runs, as it chooses the margin. On our stream,
+the held-out choice is 20 windows on every split of seeds and loads, and it matches the best count on the held-out
+runs. More windows fail once the shortest runs hold fewer samples than windows: at 40, atax's 14 samples leave windows
+empty and TARE falls below peak allocation (0.88×). One window per 50\,ms of run, clipped to 5–40, removes this limit
+and gains slightly more (1.25× against 1.23×). The splits vary the stream, not the programs, so a new program with
+very short runs may need its own count."
+
+**Suggested §5 sentence ("Curve windows").** "The window count is calibrated, not tuned by hand: chosen on held-out
+seeds or loads it is 20 in every split, within 0\% of the best on the rest (1.23× over loads 0.4–1.4), while 10 and
+40 windows give 1.15× and 0.88×."
+
+**Paper text the runs contradict.** `sections/3-design.tex` says that "at 5 ms, every one of the 20 windows holds at
+least one sample even on our shortest runs (0.1 s)". atax runs for 0.07 s and has 14 samples, so 6 of its 20 windows
+hold none.

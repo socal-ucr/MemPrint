@@ -106,7 +106,12 @@ MONITOR_RATIO = {}   # workload -> (libmpr build, glibc build) run time with lib
 # monitor thread's slowdown (MONITOR_RATIO) instead of libmpr's runtime ratio alone.
 LIFECYCLE = os.environ.get("RESIZE_LIFECYCLE", "")
 CLUSTER_KW = {}   # cluster settings other than local memory (beta, pool) for the sensitivity runs; set by run()
-WINDOWS = int(os.environ.get("RESIZE_WINDOWS", "20"))   # the -w curve's windows (sensitivity: 10, 20, 40)
+# RESIZE_WINDOWS: the -w curve's window count (default 20), or "sec<tau>": per workload, one window per tau seconds of
+# its profiling run (the median of RESIZE_PROF_RUNS' monitored runs), clipped to WINDOWS_CLIP
+WINDOWS_SPEC = os.environ.get("RESIZE_WINDOWS", "20")
+WINDOWS = int(WINDOWS_SPEC) if not WINDOWS_SPEC.startswith("sec") else 20
+WINDOWS_CLIP = (5, 40)
+PROF_SECONDS = {}   # workload -> its profiling run's length (s), filled by workloads()
 # RESIZE_RECLAIM_DELAY (seconds, reclaim truth only): the node takes the allocator's free bytes back only once they
 # have stayed free that long in the job's own wall time (its base runtime over K samples), not at once: at each
 # sample the job holds its RSS less the smallest free amount over the last delay (0 before the run is that old).
@@ -197,15 +202,22 @@ MEMRSS_POLICIES = ["memrss", "mpr+memrss", "memrss-w", "mpr+memrss-w", "memrss-p
 # neighbours, oracles.curve), so that a run's timing differs from the estimate's without a margin of its peak
 
 
-def _widened(e):
-    return oracles.curve(e, 0.0, windows=WINDOWS, widen=1)
+def windows_for(name=None):
+    """The -w curve's window count for a workload: WINDOWS, or one per tau seconds of its run (RESIZE_WINDOWS=sec<tau>)."""
+    if not WINDOWS_SPEC.startswith("sec") or name is None:
+        return WINDOWS
+    return int(np.clip(round(PROF_SECONDS[name] / float(WINDOWS_SPEC[3:])), *WINDOWS_CLIP))
 
 
-def _shape(e, mode):
+def _widened(e, name=None):
+    return oracles.curve(e, 0.0, windows=windows_for(name), widen=1)
+
+
+def _shape(e, mode, name=None):
     """MemRSS's estimate as a policy reserves it: the curve (None), widened ("w"), its peak held ("peak"), or with a
     tolerance of +-N% of progress ("dN": each point the largest value within N% of it on either side)."""
     if mode == "w":
-        return _widened(e)
+        return _widened(e, name)
     if mode == "peak":
         return np.full(K, float(np.max(e)))
     if mode and mode.startswith("d"):
@@ -314,6 +326,8 @@ def workloads():
             out[name].update(memrss=memrss("trim"), mpr_memrss=memrss("selftrim"))
             if PROF_RUNS:   # libmpr's curve from the profiling run (tare_runs.sh prof), not from the shrunk run
                 at = f"{PROF_RUNS}/{'minivite' if name == 'miniVite (pass)' else name}/"
+                PROF_SECONDS[name] = float(np.median([pd.read_csv(f).dropna().seconds.iloc[-1] for f in
+                                                      glob.glob(f"{at}/prof-[0-9].monitor.csv")]))
                 out[name]["mpr_memrss"] = [_resampled(t.dropna(), b) for t in map(pd.read_csv, sorted(glob.glob(
                     f"{at}/prof-[0-9].monitor.csv")))] if PROF_INTERVAL else memrss("prof", at)
             # the "reclaim" truth: a node that takes the allocator's free bytes back, so a job holds its RSS less
@@ -438,7 +452,7 @@ class Setup:
                 for k, (rss, com) in enumerate(w[runs]):
                     t = np.maximum(rss, com) if truth == "strict" else rss
                     e = w[est][(k + EST_OFFSET) % len(w[est])]
-                    e = _shape(e, widened if widened != True else "w")
+                    e = _shape(e, widened if widened != True else "w", name)
                     m = max(m, float(np.max((t - e) / max(e.max(), 1e-12))))
                 out[name] = m
             self._need[key] = out
@@ -567,7 +581,7 @@ class Setup:
                 j.reservation = j.resident.copy()
             elif is_memrss(policy):
                 widened, al = _mode(policy), _aligned(policy)
-                e = _shape(i[("mpr_memrss" if mpr else "memrss") + (f"_{al}" if al else "") + "_est"], widened)
+                e = _shape(i[("mpr_memrss" if mpr else "memrss") + (f"_{al}" if al else "") + "_est"], widened, j.shape)
                 j.reservation = e + self.margin(i["truth"], "mpr" if mpr else None, j.shape, widened=widened,
                                                 aligned=al) * e.max()
             elif policy == "ksplus":
@@ -615,7 +629,7 @@ def _one(task):
         return dict(truth=truth, load=load, seed=seed, policy=policy, local_gb=local, inflate=inflate,
                     overheads=_setup.overheads, lifecycle=LIFECYCLE,
                     profiling_core_h=prof, monitored_core_h=mon, margin_q=MARGIN_Q, est_offset=EST_OFFSET,
-                    trace=TRACE or "synthetic", beta=cluster.beta, pool_gb=cluster.pool, windows=WINDOWS,
+                    trace=TRACE or "synthetic", beta=cluster.beta, pool_gb=cluster.pool, windows=WINDOWS_SPEC,
                     reclaim_delay_s=RECLAIM_DELAY, dropped=dropped, load_ref=LOAD_REF or "default",
                     sim_cpu_s=time.process_time() - t0,
                     kills_by=json.dumps(sim.kills_by, sort_keys=True), **s,

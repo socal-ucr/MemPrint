@@ -1,0 +1,78 @@
+per count, all seeds 0-5 x loads 0.4-1.4 x offsets 0-2 (gain: TARE / exact peak, same seed and load)
+         runs   gain  gain_min  gain_max  speedup    kills  wasted_core_h  gain_l0.4  gain_l0.6  gain_l0.8  gain_l1.0  gain_l1.2  gain_l1.4
+count                                                                                                                                      
+10        108  1.153     1.030     1.281    1.911  262.889        421.165      1.107      1.161      1.166      1.162      1.165      1.160
+15        108  1.204     1.038     1.300    2.077  226.306        467.029      1.133      1.220      1.221      1.217      1.219      1.217
+20        108  1.232     1.042     1.335    2.308  238.426        559.742      1.137      1.254      1.255      1.248      1.250      1.249
+25        108  1.198     1.046     1.317    2.110  279.046        607.387      1.130      1.215      1.215      1.208      1.210      1.210
+30        108  1.075     0.957     1.228    1.496  322.102       1125.495      1.057      1.080      1.085      1.072      1.078      1.079
+40        108  0.881     0.732     1.045    0.885  404.620       2468.491      0.878      0.885      0.879      0.882      0.882      0.882
+sec0.05   108  1.247     1.028     1.368    2.441  261.157        582.633      1.142      1.268      1.271      1.268      1.269      1.264
+sec0.1    108  1.192     1.015     1.369    2.144  309.398        476.576      1.122      1.203      1.214      1.201      1.196      1.215
+sec0.2    108  1.139     1.010     1.340    1.767  315.417        561.427      1.095      1.146      1.148      1.144      1.151      1.150
+
+best count per load (fixed): 0.4: 20 (1.137; 20: 1.137), 0.6: 20 (1.254; 20: 1.254), 0.8: 20 (1.255; 20: 1.255), 1.0: 20 (1.248; 20: 1.248), 1.2: 20 (1.250; 20: 1.250), 1.4: 20 (1.249; 20: 1.249)
+best count per seed (fixed, mean over loads): 0: 20, 1: 20, 2: 20, 3: 20, 4: 20, 5: 20
+
+held-out choice (largest mean on the calibration split) against the test split's best
+          candidates  metric                            split  chosen best_on_test  match  chosen_test  best_test  lost_pct  default20_test
+               fixed    gain                 seeds 0-2 -> 3-5      20           20   True       1.2388     1.2388       0.0          1.2388
+               fixed    gain loads 0.4/0.8/1.2 -> 0.6/1.0/1.4      20           20   True       1.2503     1.2503       0.0          1.2503
+               fixed    gain                 leave seed 0 out      20           20   True       1.1963     1.1963       0.0          1.1963
+               fixed    gain                 leave seed 1 out      20           20   True       1.2480     1.2480       0.0          1.2480
+               fixed    gain                 leave seed 2 out      20           20   True       1.2314     1.2314       0.0          1.2314
+               fixed    gain                 leave seed 3 out      20           20   True       1.2347     1.2347       0.0          1.2347
+               fixed    gain                 leave seed 4 out      20           20   True       1.3025     1.3025       0.0          1.3025
+               fixed    gain                 leave seed 5 out      20           20   True       1.1793     1.1793       0.0          1.1793
+               fixed    gain               leave load 0.4 out      20           20   True       1.1369     1.1369       0.0          1.1369
+               fixed    gain               leave load 0.6 out      20           20   True       1.2536     1.2536       0.0          1.2536
+               fixed    gain               leave load 0.8 out      20           20   True       1.2549     1.2549       0.0          1.2549
+               fixed    gain               leave load 1.0 out      20           20   True       1.2478     1.2478       0.0          1.2478
+               fixed    gain               leave load 1.2 out      20           20   True       1.2495     1.2495       0.0          1.2495
+               fixed    gain               leave load 1.4 out      20           20   True       1.2495     1.2495       0.0          1.2495
+               fixed speedup                 seeds 0-2 -> 3-5      20           20   True       2.2099     2.2099       0.0          2.2099
+               fixed speedup loads 0.4/0.8/1.2 -> 0.6/1.0/1.4      20           20   True       1.9261     1.9261       0.0          1.9261
+               fixed speedup                 leave seed 0 out      20           20   True       2.0780     2.0780       0.0          2.0780
+               fixed speedup                 leave seed 1 out      20           20   True       2.6266     2.6266       0.0          2.6266
+               fixed speedup                 leave seed 2 out      20           20   True       2.5121     2.5121       0.0          2.5121
+               fixed speedup                 leave seed 3 out      20           20   True       1.7389     1.7389       0.0          1.7389
+               fixed speedup                 leave seed 4 out      20           20   True       2.6802     2.6802       0.0          2.6802
+               fixed speedup                 leave seed 5 out      20           20   True       2.2106     2.2106       0.0          2.2106
+               fixed speedup               leave load 0.4 out      20           20   True       4.7561     4.7561       0.0          4.7561
+               fixed speedup               leave load 0.6 out      20           20   True       2.7028     2.7028       0.0          2.7028
+               fixed speedup               leave load 0.8 out      20           20   True       1.8009     1.8009       0.0          1.8009
+               fixed speedup               leave load 1.0 out      20           20   True       1.6006     1.6006       0.0          1.6006
+               fixed speedup               leave load 1.2 out      20           20   True       1.5108     1.5108       0.0          1.5108
+               fixed speedup               leave load 1.4 out      20           20   True       1.4750     1.4750       0.0          1.4750
+fixed + per-workload    gain                 seeds 0-2 -> 3-5 sec0.05      sec0.05   True       1.2513     1.2513       0.0          1.2388
+fixed + per-workload    gain loads 0.4/0.8/1.2 -> 0.6/1.0/1.4 sec0.05      sec0.05   True       1.2667     1.2667       0.0          1.2503
+fixed + per-workload    gain                 leave seed 0 out sec0.05      sec0.05   True       1.2043     1.2043       0.0          1.1963
+fixed + per-workload    gain                 leave seed 1 out sec0.05      sec0.05   True       1.2677     1.2677       0.0          1.2480
+fixed + per-workload    gain                 leave seed 2 out sec0.05      sec0.05   True       1.2565     1.2565       0.0          1.2314
+fixed + per-workload    gain                 leave seed 3 out sec0.05      sec0.05   True       1.2368     1.2368       0.0          1.2347
+fixed + per-workload    gain                 leave seed 4 out sec0.05      sec0.05   True       1.3267     1.3267       0.0          1.3025
+fixed + per-workload    gain                 leave seed 5 out sec0.05      sec0.05   True       1.1903     1.1903       0.0          1.1793
+fixed + per-workload    gain               leave load 0.4 out sec0.05      sec0.05   True       1.1425     1.1425       0.0          1.1369
+fixed + per-workload    gain               leave load 0.6 out sec0.05      sec0.05   True       1.2684     1.2684       0.0          1.2536
+fixed + per-workload    gain               leave load 0.8 out sec0.05      sec0.05   True       1.2711     1.2711       0.0          1.2549
+fixed + per-workload    gain               leave load 1.0 out sec0.05      sec0.05   True       1.2679     1.2679       0.0          1.2478
+fixed + per-workload    gain               leave load 1.2 out sec0.05      sec0.05   True       1.2686     1.2686       0.0          1.2495
+fixed + per-workload    gain               leave load 1.4 out sec0.05      sec0.05   True       1.2637     1.2637       0.0          1.2495
+fixed + per-workload speedup                 seeds 0-2 -> 3-5 sec0.05      sec0.05   True       2.3760     2.3760       0.0          2.2099
+fixed + per-workload speedup loads 0.4/0.8/1.2 -> 0.6/1.0/1.4 sec0.05      sec0.05   True       2.0195     2.0195       0.0          1.9261
+fixed + per-workload speedup                 leave seed 0 out sec0.05      sec0.05   True       2.1517     2.1517       0.0          2.0780
+fixed + per-workload speedup                 leave seed 1 out sec0.05      sec0.05   True       2.8042     2.8042       0.0          2.6266
+fixed + per-workload speedup                 leave seed 2 out sec0.05      sec0.05   True       2.5648     2.5648       0.0          2.5121
+fixed + per-workload speedup                 leave seed 3 out sec0.05      sec0.05   True       1.8015     1.8015       0.0          1.7389
+fixed + per-workload speedup                 leave seed 4 out sec0.05      sec0.05   True       3.0728     3.0728       0.0          2.6802
+fixed + per-workload speedup                 leave seed 5 out sec0.05      sec0.05   True       2.2538     2.2538       0.0          2.2106
+fixed + per-workload speedup               leave load 0.4 out sec0.05      sec0.05   True       5.1465     5.1465       0.0          4.7561
+fixed + per-workload speedup               leave load 0.6 out sec0.05      sec0.05   True       2.8732     2.8732       0.0          2.7028
+fixed + per-workload speedup               leave load 0.8 out sec0.05      sec0.05   True       1.8855     1.8855       0.0          1.8009
+fixed + per-workload speedup               leave load 1.0 out sec0.05      sec0.05   True       1.6705     1.6705       0.0          1.6006
+fixed + per-workload speedup               leave load 1.2 out sec0.05      sec0.05   True       1.5580     1.5580       0.0          1.5108
+fixed + per-workload speedup               leave load 1.4 out sec0.05      sec0.05   True       1.5148     1.5148       0.0          1.4750
+fixed                  gain    : leave-one-out folds matching 12/12, mean loss 0.00%, max 0.00%
+fixed                  speedup : leave-one-out folds matching 12/12, mean loss 0.00%, max 0.00%
+fixed + per-workload   gain    : leave-one-out folds matching 12/12, mean loss 0.00%, max 0.00%
+fixed + per-workload   speedup : leave-one-out folds matching 12/12, mean loss 0.00%, max 0.00%
