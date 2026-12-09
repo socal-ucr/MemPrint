@@ -700,3 +700,56 @@ seeds or loads it is 20 in every split, within 0\% of the best on the rest (1.23
 **Paper text the runs contradict.** `sections/3-design.tex` says that "at 5 ms, every one of the 20 windows holds at
 least one sample even on our shortest runs (0.1 s)". atax runs for 0.07 s and has 14 samples, so 6 of its 20 windows
 hold none.
+
+# I. Cost of the allocation-size limits (2026-12-09; Limitations "Allocation-size coverage")
+
+Script: `paper_rss/size_coverage.py` (offline, no program runs; the profiles are local on iforgot). Output:
+`sizes/size_coverage.{csv,txt}`.
+
+**Where the data comes from.** Neither profiler times blocks below 64 KB: the Pin tool's blocks file and libmpr's
+`MPR_PROFILE` both keep only blocks ≥ 64 KB (`-sites_block_min` / `MPR_MIN` = 65536). Pin's `_sites.csv` has
+per-site totals for every block, but no timeline. So there are two measures:
+
+- **A. Resident data over time (all 29 workloads).** TARE's profiling run (`tare/prof/<w>/prof-k`) has the native
+  blocks file (birth and death in µs since start-up; resident bytes at death, from `mincore`) and the 5 ms monitor of
+  the same run. At each sample I take the live blocks by band (≥ 256 KiB: the placement plan; 64 KB – 256 KiB: served
+  by the Site Runtime but outside the plan) against `data_bytes` (anonymous RSS less the allocator's free bytes).
+  **The rest is blocks below 64 KB plus anonymous memory outside malloc** (stacks, .bss, the program's own mmaps,
+  e.g. pymalloc's arenas), so it is an upper bound on the small-block share. I report the share at the data peak
+  (the first sample within 0.1% of the maximum, the exit sample excluded) and of memory-time. Each value is the
+  median of 3 runs. The LLM runs go through a wrapper, so I take the program's blocks file, not the one written for
+  bash or dirname.
+- **B. Heap memory-time by block size (the 23 non-LLM workloads; Pin `-sites` v3 at the cluster's input).** Blocks
+  ≥ 64 KB: touched bytes × lifetime. Blocks < 64 KB: each site's totals less its large blocks, using mean touched
+  bytes per block × summed lifetime. Lifetimes are in Pin's clock (memory references). This measure counts heap
+  blocks only, and it says how much of A's rest is small heap blocks.
+
+| | A: below 64 KB + non-malloc, share of peak | A: share of memory-time | A: 64 KB – 256 KiB, peak | A: below 256 KiB (outside the plan), peak | B: heap memory-time in blocks < 64 KB | B: heap memory-time in 64–256 KiB |
+|---|---|---|---|---|---|---|
+| **Median** (29 / 23 workloads) | **1.6%** | 2.0% | 0.1% | 3.2% | 0.2% | 0.0% |
+| Max | 99.6% (SQLite) | 90.9% (Python) | 13.6% (llama2c-15M) | 100% (SQLite) | 57.5% (Perl) | 27.6% (cc1) |
+| **SQLite** | **99.6%** | 89.3% | 0.4% | 100% | 47.9% | 1.7% |
+| **Perl** | **77.9%** | 76.4% | 0.0% | 77.9% | 57.5% | 0.1% |
+| **Lua** | **61.1%** | 56.1% | 0.0% | 61.1% | 44.1% | 0.0% |
+| Python | 89.4% | 90.9% | 0.1% | 89.5% | 27.9% | 4.3% |
+| cc1 | 91.4% | 90.1% | 4.6% | 96.0% | 40.1% | 27.6% |
+| llama.cpp (3 configurations) | 41–45% | 38–45% | 3.4–3.8% | 45–48% | — | — |
+
+Every other workload has less than 16% of its peak outside blocks ≥ 64 KB: miniVite 15.4%, llama2c-110M 9.9%,
+quicksilver 7.3%, darknet 4.3%, and the rest below 2%. That is 19 of 29 workloads with less than 2% of the peak
+outside large blocks. The 64 KB – 256 KiB band (in the runtime, outside the plan) is small everywhere: median 0.1%;
+llama2c-15M 13.6%, llama2c-42M 8.1%, quicksilver 4.9%, cc1 4.6%.
+
+**The two measures disagree in two places.**
+- **Python** (A 89% vs B 28%): most of A's rest is pymalloc's own mmapped arenas, which are not malloc blocks at all.
+- **SQLite** (A 89% vs B 48% of memory-time): SQLite's page cache grows by doubling blocks up to 32 MB. These
+  live long in Pin's clock (memory references) but briefly in wall time.
+
+So the Limitations paragraph's list (SQLite, most of Perl, half of Lua) is right, and the right unit is "outside the
+runtime's blocks". The paper should not claim that this is all glibc small blocks, and Python and cc1 belong on the
+list.
+
+**Suggested Limitations sentence (not applied).** "Memory outside blocks of at least 64 KB, small blocks and the
+mappings a program makes itself, is 1.6% of the peak footprint on the median workload, but 99.6% on SQLite, 78% on
+Perl, 61% on Lua and around 90% on Python and cc1; blocks of 64–256 KiB, served but not placed, hold a median of
+0.1% (at most 14%)."
